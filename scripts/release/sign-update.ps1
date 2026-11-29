@@ -29,10 +29,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'build-common.ps1')
+. (Join-Path $PSScriptRoot '..\common\build-common.ps1')
 . (Join-Path $PSScriptRoot 'update-signing.ps1')
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $distDir = Join-Path $repoRoot 'dist'
 
 $shouldPauseOnExit = -not $NoPause -and (Test-DoubleClickLaunch)

@@ -5,10 +5,14 @@
 ## 実行
 
 ```powershell
-# 復元・ビルド・テストの一括実行 (推奨。作業の完了前に通す品質チェック)
-./scripts/build-and-test.ps1 -NoPause
-./scripts/build-and-test.ps1 -NoPause -Configuration Release -Platform x86
-./scripts/build-and-test.ps1 -NoPause -SkipRestore   # 復元済みなら省略できる
+# 復元・書式チェック・ビルド (内部で build.ps1 を呼ぶ)・単体テストの一括実行 (推奨。作業の完了前に通す品質チェック)
+./scripts/build/test.ps1 -NoPause
+./scripts/build/test.ps1 -NoPause -Configuration Release -Platform x86
+./scripts/build/test.ps1 -NoPause -SkipRestore   # 復元済みなら省略できる
+./scripts/build/test.ps1 -NoPause -SkipBuild     # ビルド済みなら省略できる
+
+# ビルドだけ
+./scripts/build/build.ps1 -NoPause
 ```
 
 テストだけを実行する場合は、ビルド後に実行ファイルを直接起動する。xUnit v3 の絞り込みオプションが使える。
@@ -32,14 +36,14 @@ x86 で実行すると、x86 だけの制限 (描画画素数の上限など) �
 コミット・プッシュ時に品質チェックを自動で実行する Git フックをリポジトリに置いている。クローン後に一度だけ有効にする。
 
 ```powershell
-./scripts/install-hooks.ps1 -NoPause     # 有効にする (core.hooksPath を scripts/git/hooks に設定)
-./scripts/uninstall-hooks.ps1 -NoPause   # 無効にする
+./scripts/git/install-hooks.ps1 -NoPause     # 有効にする (core.hooksPath を scripts/git/hooks に設定)
+./scripts/git/uninstall-hooks.ps1 -NoPause   # 無効にする
 ```
 
 | フック | 実行内容 | 所要時間の目安 |
 | :--- | :--- | :--- |
 | `pre-commit` | 書式チェック (`check-pre-commit.ps1`。`dotnet format whitespace`) | 数秒 |
-| `pre-push` | `build-and-test.ps1 -NoPause` (Debug / x64) | 数分 |
+| `pre-push` | `test.ps1 -NoPause` (Debug / x64。ビルドを含む) | 数分 |
 
 - フックは `pwsh` があればそれで、無ければ Windows PowerShell で実行する
 - x86・Release 構成は pre-push に含まれないため、プラットフォームに依存する変更をしたときとリリース前 (`release.ps1`) に通す
@@ -60,7 +64,7 @@ x86 で実行すると、x86 だけの制限 (描画画素数の上限など) �
 `-Coverage` を付けると、単体テストを [dotnet-coverage](https://learn.microsoft.com/dotnet/core/additional-tools/dotnet-coverage) の下で実行し、[ReportGenerator](https://github.com/danielpalme/ReportGenerator) で HTML レポートを作る。
 
 ```powershell
-./scripts/build-and-test.ps1 -NoPause -Coverage
+./scripts/build/test.ps1 -NoPause -Coverage
 ```
 
 | 出力 | 内容 |
@@ -70,7 +74,7 @@ x86 で実行すると、x86 だけの制限 (描画画素数の上限など) �
 | `artifacts/coverage/test-results.xml` | テスト結果 (xUnit v2 XML 形式) |
 
 - 2 つのツールの版はリポジトリ直下の `dotnet-tools.json` (dotnet ローカルツール) で固定し、スクリプトが `dotnet tool restore` で復元する
-- 計測から外す対象 (テストコード・Designer の生成コード) は `scripts/coverage.settings.xml` で指定する
+- 計測から外す対象 (テストコード・Designer の生成コード) は `scripts/build/coverage.settings.xml` で指定する
 - テスト実行ファイルの既定のランナー (xUnit の In-Process Runner) は Microsoft.Testing.Platform の `--coverage` を受け付けないため、外から計測する `dotnet-coverage` を使う。`dotnet-coverage` は計測対象の終了コードを引き継がない場合があるため、テストの成否はテスト結果の XML で判定する
 
 ## 書き方

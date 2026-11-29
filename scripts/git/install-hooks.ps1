@@ -17,9 +17,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'build-common.ps1')
+. (Join-Path $PSScriptRoot '..\common\build-common.ps1')
 
-$repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
+$repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $hooksRelativePath = 'scripts/git/hooks'
 $requiredHooks = @('pre-commit', 'pre-push')
 
@@ -54,7 +54,7 @@ try {
     Write-Host ''
     Write-Host "  core.hooksPath = $hooksRelativePath"
     Write-Host '  pre-commit: 書式チェック (check-pre-commit.ps1)'
-    Write-Host '  pre-push:   build-and-test.ps1 (Debug / x64)'
+    Write-Host '  pre-push:   test.ps1 (Debug / x64)'
     Write-Host ''
     Write-Host 'スキップ:'
     Write-Host '  PDF_CONVERTER_SKIP_HOOK=1'

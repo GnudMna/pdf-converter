@@ -1,7 +1,7 @@
 # PDF Converter — 書式の一括修正スクリプト
 #
 # src\ 配下の C# ファイルを .editorconfig の書式 (改行コード・インデント・文字コード・末尾の空白など) に直す。
-# build-and-test.ps1 の書式チェックで違反が出たときに使う。
+# build.ps1 の書式チェックで違反が出たときに使う。
 #
 # 必要環境:
 #   - .NET SDK 11 以降 (dotnet CLI)
@@ -17,9 +17,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'build-common.ps1')
+. (Join-Path $PSScriptRoot '..\common\build-common.ps1')
 
-$repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
+$repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 
 $shouldPauseOnExit = -not $NoPause -and (Test-DoubleClickLaunch)
 $exitCode = 0

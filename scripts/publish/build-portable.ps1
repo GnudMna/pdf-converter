@@ -7,7 +7,7 @@
 # インストーラーと同じ publish 出力 (src\PdfConverter\bin\<Platform>\publish。THIRD-PARTY-NOTICES.txt と docs\ を含む) に、
 # 次を加えて dist\PdfConverter-<版>-<Platform>-portable.zip を作ります。
 #   - LICENSE.txt             本アプリの使用許諾
-#   - portable.txt            ポータブル版であることを示すマーカー (scripts\portable\portable.txt)。アプリはこれがあると設定・ログを UserData\ に保存する
+#   - portable.txt            ポータブル版であることを示すマーカー (scripts\publish\portable\portable.txt)。アプリはこれがあると設定・ログを UserData\ に保存する
 #   - portable-manifest.txt   zip に含むファイルの一覧。アプリ内の更新で、旧版にしか無いファイルを消すために使う
 #
 # 環境変数 PDF_CONVERTER_UPDATE_SIGNING_KEY に署名用の秘密鍵 (PEM) のパスを設定している場合は、
@@ -31,7 +31,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'build-common.ps1')
+. (Join-Path $PSScriptRoot '..\common\build-common.ps1')
 . (Join-Path $PSScriptRoot 'build-user-docs.ps1')
 . (Join-Path $PSScriptRoot 'publish-common.ps1')
 

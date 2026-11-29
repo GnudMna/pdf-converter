@@ -87,7 +87,7 @@ function Test-CodeFormat {
 
     & $dotnet @arguments
     if ($LASTEXITCODE -ne 0) {
-        throw '書式に違反があります (./scripts/format.ps1 で直せます)'
+        throw '書式に違反があります (./scripts/build/format.ps1 で直せます)'
     }
 }
 

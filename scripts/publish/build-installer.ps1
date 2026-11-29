@@ -33,7 +33,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'build-common.ps1')
+. (Join-Path $PSScriptRoot '..\common\build-common.ps1')
 . (Join-Path $PSScriptRoot 'build-user-docs.ps1')
 . (Join-Path $PSScriptRoot 'publish-common.ps1')
 

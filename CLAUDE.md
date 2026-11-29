@@ -25,12 +25,14 @@ PDF / Word 文書のページを画像 (PNG / JPEG / BMP) へ変換する Window
 .NET SDK 11 以降 (dotnet CLI) でビルドする。最低版は `global.json` で固定している (`rollForward: latestMajor`)。ソリューションは `src/PdfConverter.slnx`。プラットフォームは `x64` / `x86` を必ず明示する (Any CPU は `pdfium.dll` がプラットフォーム固有のため非対応)。
 
 ```powershell
-# 復元・ビルド・単体テストの一括実行 (完了前の品質チェック。警告もビルドエラーになる)
-./scripts/build-and-test.ps1 -NoPause
-./scripts/build-and-test.ps1 -NoPause -Configuration Release -Platform x86
-./scripts/build-and-test.ps1 -NoPause -SkipRestore   # 復元済みなら省略できる
-./scripts/build-and-test.ps1 -NoPause -Coverage      # カバレッジも計測する (artifacts/coverage/report/index.html)
-./scripts/format.ps1 -NoPause                         # 書式チェック (dotnet format whitespace) の違反を直す
+# 復元・書式チェック・ビルド・単体テストの一括実行 (完了前の品質チェック。警告もビルドエラーになる。ビルドは内部で build.ps1 を呼ぶ)
+./scripts/build/test.ps1 -NoPause
+./scripts/build/test.ps1 -NoPause -Configuration Release -Platform x86
+./scripts/build/test.ps1 -NoPause -SkipRestore   # 復元済みなら省略できる
+./scripts/build/test.ps1 -NoPause -SkipBuild     # ビルド済みなら省略できる
+./scripts/build/test.ps1 -NoPause -Coverage      # カバレッジも計測する (artifacts/coverage/report/index.html)
+./scripts/build/build.ps1 -NoPause                # ビルドだけ
+./scripts/build/format.ps1 -NoPause                         # 書式チェック (dotnet format whitespace) の違反を直す
 
 # ビルドだけ
 dotnet build src/PdfConverter.slnx -c Debug -p:Platform=x64
@@ -44,7 +46,7 @@ dotnet build src/PdfConverter.slnx -c Debug -p:Platform=x64
 
 復元は locked mode のため、`PackageReference` を変えたら `dotnet restore src/PdfConverter.slnx -p:Platform=x64` で `packages.lock.json` を更新し、同じ変更に含める。
 
-配布用出力は `scripts/build-installer.ps1` (インストーラー) と `scripts/build-portable.ps1` (ポータブル版の zip) が `dotnet publish` で `src/PdfConverter/bin/<Platform>/publish/` に作り、利用者向けドキュメントの HTML 化 (`build-user-docs.ps1`) とサードパーティ通知の生成 (`generate-third-party-notices.ps1`) も行う。共通処理は `publish-common.ps1`。ポータブル版の更新引数 (`--apply-portable-update`) は旧版が組み立てて新しい版が解釈するため、形式を変えない。
+配布用出力は `scripts/publish/build-installer.ps1` (インストーラー) と `scripts/publish/build-portable.ps1` (ポータブル版の zip) が `dotnet publish` で `src/PdfConverter/bin/<Platform>/publish/` に作り、利用者向けドキュメントの HTML 化 (`build-user-docs.ps1`) とサードパーティ通知の生成 (`generate-third-party-notices.ps1`) も行う。共通処理は `publish-common.ps1`。ポータブル版の更新引数 (`--apply-portable-update`) は旧版が組み立てて新しい版が解釈するため、形式を変えない。
 
 ## ドキュメント同期
 
@@ -57,8 +59,8 @@ dotnet build src/PdfConverter.slnx -c Debug -p:Platform=x64
 | 既知の不具合・回避策 | `docs/user/troubleshooting.md` |
 | 利用者に見える挙動 | `CHANGELOG.md` の `Unreleased` (スキル `/changelog`) |
 | 構成・設計・ビルド手順・リリース手順 | `docs/dev/` の該当ページ |
-| mdBook の版 | `scripts/licenses/user-docs-notices.txt` (出力に含まれる素材を確認する。不一致は `build-user-docs.ps1` がエラーにする) |
-| PDFiumCore の版 | `scripts/licenses/PDFium.txt` を同じ版の pdfium-binaries リリースのライセンスに差し替える (不一致は `generate-third-party-notices.ps1` がエラーにする) |
+| mdBook の版 | `scripts/publish/licenses/user-docs-notices.txt` (出力に含まれる素材を確認する。不一致は `build-user-docs.ps1` がエラーにする) |
+| PDFiumCore の版 | `scripts/publish/licenses/PDFium.txt` を同じ版の pdfium-binaries リリースのライセンスに差し替える (不一致は `generate-third-party-notices.ps1` がエラーにする) |
 
 ## Git
 
@@ -68,8 +70,8 @@ dotnet build src/PdfConverter.slnx -c Debug -p:Platform=x64
 - worktree の自動命名ブランチ (`GnudMna/...` など) は、最初のコミットの前に `git branch -m` で規約の名前へ改める。新機能・既存機能の変更の prefix は `feat` ではなく `feature`
 - PR は `develop` へ Squash で取り込むため、PR のタイトルと本文 (`.github/PULL_REQUEST_TEMPLATE.md`) がそのままコミットになる。`main` へは `release/vX.Y.Z` から Merge Commit で取り込み、`main` を `develop` へ Merge Commit で戻す
 - 利用者に影響する変更は、`CHANGELOG.md` の追記を同じコミットに含める
-- リリース (`Release: vX.Y.Z`) では `Properties/AssemblyInfo.cs` のバージョン 3 属性と `CHANGELOG.md` を更新する (`README.md` のバッジは GitHub から版を取得するため触らない)。`release/vX.Y.Z` ブランチで `scripts/release.ps1` を使うと、これらの更新・品質チェック・コミット・インストーラー作成を一括で行う。インストーラーの版は `build-installer.ps1` が `AssemblyInfo.cs` から取得する
-- Git フック (`scripts/git/hooks/`: pre-commit は書式チェック、pre-push は `build-and-test.ps1`) は `./scripts/install-hooks.ps1` で有効にできる。スキップ (`--no-verify` / `PDF_CONVERTER_SKIP_HOOK=1`) は指示がない限り使わない
+- リリース (`Release: vX.Y.Z`) では `Properties/AssemblyInfo.cs` のバージョン 3 属性と `CHANGELOG.md` を更新する (`README.md` のバッジは GitHub から版を取得するため触らない)。`release/vX.Y.Z` ブランチで `scripts/release/release.ps1` を使うと、これらの更新・品質チェック・コミット・インストーラー作成を一括で行う。インストーラーの版は `build-installer.ps1` が `AssemblyInfo.cs` から取得する
+- Git フック (`scripts/git/hooks/`: pre-commit は書式チェック、pre-push は `test.ps1`) は `./scripts/git/install-hooks.ps1` で有効にできる。スキップ (`--no-verify` / `PDF_CONVERTER_SKIP_HOOK=1`) は指示がない限り使わない
 
 ## コーディング規約
 

@@ -10,7 +10,7 @@ namespace PdfConverter.Infrastructure
     /// 実行ファイルと同じフォルダーにマーカーファイル (<see cref="MarkerFileName"/>) があればポータブル版とみなす<br/>
     /// ポータブル版は設定とログを <c>%LOCALAPPDATA%</c> ではなく、実行ファイルと同じフォルダーの
     /// <see cref="DataDirectoryName"/> に保存し、更新はインストーラーではなく zip で行う<br/>
-    /// マーカーファイルはポータブル版の zip (<c>scripts/build-portable.ps1</c>) にだけ含め、インストーラーには含めない
+    /// マーカーファイルはポータブル版の zip (<c>scripts/publish/build-portable.ps1</c>) にだけ含め、インストーラーには含めない
     /// </remarks>
     public static class PortableMode
     {

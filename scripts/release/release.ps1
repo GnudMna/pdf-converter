@@ -5,7 +5,7 @@
 #
 # 必要環境:
 #   - Git
-#   - build-and-test.ps1 / build-installer.ps1 / build-portable.ps1 と同じ環境 (.NET SDK 11 以降・Inno Setup 6・mdBook)
+#   - test.ps1 / build-installer.ps1 / build-portable.ps1 と同じ環境 (.NET SDK 11 以降・Inno Setup 6・mdBook)
 #   - 更新の署名用の秘密鍵 (環境変数 PDF_CONVERTER_UPDATE_SIGNING_KEY に PEM のパス。new-update-signing-key.ps1 で作成)
 #   - PowerShell 7 以降 (pwsh)。インストーラー・ポータブル版の作成まで行うときは署名のために必要
 #
@@ -26,7 +26,7 @@
 #   -Date yyyy-MM-dd         リリース日 (既定: 本日)
 #   -Platform x64|x86|all    品質チェック・インストーラー・ポータブル版の対象 (既定: all)
 #   -DryRun                  更新予定を表示するだけでファイル・Git は変更しない
-#   -SkipCheck               品質チェック (build-and-test.ps1) を省略
+#   -SkipCheck               品質チェック (test.ps1) を省略
 #   -SkipInstaller           インストーラー作成 (build-installer.ps1) を省略
 #   -SkipPortable            ポータブル版の作成 (build-portable.ps1) を省略
 #   -NoCommit                Git コミットを作成しない
@@ -62,11 +62,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'build-common.ps1')
+. (Join-Path $PSScriptRoot '..\common\build-common.ps1')
 . (Join-Path $PSScriptRoot 'release-version.ps1')
 . (Join-Path $PSScriptRoot 'update-signing.ps1')
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
 # 子スクリプトを実行し、終了コードで成否を判定する
 function Invoke-ChildScript {
@@ -151,7 +151,7 @@ try {
     else {
         foreach ($plat in $platforms) {
             Write-Host "品質チェックを実行しています (Release / $plat)..."
-            Invoke-ChildScript -Name 'build-and-test.ps1' -Arguments @{ Configuration = 'Release'; Platform = $plat }
+            Invoke-ChildScript -Name '..\build\test.ps1' -Arguments @{ Configuration = 'Release'; Platform = $plat }
             Write-Host ''
         }
     }
@@ -174,7 +174,7 @@ try {
     }
     else {
         Write-Host 'インストーラーを作成しています...'
-        Invoke-ChildScript -Name 'build-installer.ps1' -Arguments @{ Platform = $Platform }
+        Invoke-ChildScript -Name '..\publish\build-installer.ps1' -Arguments @{ Platform = $Platform }
         Write-Host ''
     }
 
@@ -185,7 +185,7 @@ try {
     else {
         # インストーラーを作った直後なら publish 出力をそのまま使う
         Write-Host 'ポータブル版を作成しています...'
-        Invoke-ChildScript -Name 'build-portable.ps1' -Arguments @{ Platform = $Platform; SkipBuild = (-not $SkipInstaller) }
+        Invoke-ChildScript -Name '..\publish\build-portable.ps1' -Arguments @{ Platform = $Platform; SkipBuild = (-not $SkipInstaller) }
         Write-Host ''
     }
 

@@ -1,21 +1,19 @@
-# PDF Converter — ビルドと単体テストの一括実行スクリプト
+# PDF Converter — 単体テストの実行スクリプト
+#
+# 最初に build.ps1 (復元・書式チェック・リビルド) を実行し、成功したらテスト実行ファイルを起動する。
+# -Coverage のときはカバレッジも計測し、artifacts\coverage\ にレポートを出す。
 #
 # 必要環境:
 #   - .NET SDK 11 以降 (dotnet CLI)
 #
-# 実行する項目:
-#   1. NuGet パッケージの復元 (locked mode。packages.lock.json との食い違いをエラーにする)
-#   2. 書式チェック (dotnet format whitespace。改行コード・インデント・文字コードなど .editorconfig の書式)
-#   3. ソリューションのリビルド (コード解析の警告もエラー)
-#   4. 単体テスト (-Coverage のときはカバレッジも計測する)
-#
 # 使用例:
-#   .\build-and-test.ps1                  # Debug / x64 でビルドしてテスト実行
-#   .\build-and-test.ps1 -Configuration Release
-#   .\build-and-test.ps1 -Platform x86
-#   .\build-and-test.ps1 -SkipRestore     # パッケージ復元をスキップ
-#   .\build-and-test.ps1 -Coverage        # カバレッジを計測して artifacts\coverage\ にレポートを出す
-#   .\build-and-test.ps1 -NoPause         # 完了後のキー入力待ちを省略
+#   .\test.ps1                  # Debug / x64 でビルドしてテスト実行
+#   .\test.ps1 -Configuration Release
+#   .\test.ps1 -Platform x86
+#   .\test.ps1 -SkipRestore     # パッケージ復元をスキップ (build.ps1 へ渡す)
+#   .\test.ps1 -SkipBuild       # ビルドを省略し、ビルド済みの出力でテストだけ実行
+#   .\test.ps1 -Coverage        # カバレッジを計測して artifacts\coverage\ にレポートを出す
+#   .\test.ps1 -NoPause         # 完了後のキー入力待ちを省略
 
 [CmdletBinding()]
 param(
@@ -27,6 +25,8 @@ param(
 
     [switch] $SkipRestore,
 
+    [switch] $SkipBuild,
+
     [switch] $Coverage,
 
     [switch] $NoPause,
@@ -36,10 +36,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'build-common.ps1')
+. (Join-Path $PSScriptRoot '..\common\build-common.ps1')
 
-$repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
-$solutionPath = Resolve-SolutionPath -RepoRoot $repoRoot -PreferredPath $SolutionPath
+$repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $testExePath = Join-Path $repoRoot "src\PdfConverter.Tests\bin\$Platform\$Configuration\PdfConverter.Tests.exe"
 $coverageDir = Join-Path $repoRoot 'artifacts\coverage'
 $coverageSettingsPath = Join-Path $PSScriptRoot 'coverage.settings.xml'
@@ -74,24 +73,25 @@ try {
     $dotnet = Find-DotNet
     Write-Host "dotnet: $dotnet"
 
-    if (-not $SkipRestore) {
-        Restore-Packages -Path $solutionPath -Platform $Platform
-    }
+    if (-not $SkipBuild) {
+        # 子スクリプトの失敗は終了コードで受け取る (build.ps1 がエラーを表示済み)
+        $buildArguments = @{ Configuration = $Configuration; Platform = $Platform; NoPause = $true }
+        if ($SkipRestore) { $buildArguments.SkipRestore = $true }
+        if ($SolutionPath) { $buildArguments.SolutionPath = $SolutionPath }
 
-    Write-Host '書式をチェックしています...'
-    Test-CodeFormat -RepoRoot $repoRoot
+        $global:LASTEXITCODE = 0
+        & (Join-Path $PSScriptRoot 'build.ps1') @buildArguments
+        if ($LASTEXITCODE -ne 0) {
+            throw 'ビルドに失敗したため、テストを実行しません'
+        }
 
-    Write-Host "ソリューションをビルドしています ($Configuration / $Platform)..."
-    & $dotnet build $solutionPath -c $Configuration "-p:Platform=$Platform" --no-restore --no-incremental -v:minimal
-    if ($LASTEXITCODE -ne 0) {
-        throw 'ビルドに失敗しました'
+        Write-Host ''
     }
 
     if (-not (Test-Path -LiteralPath $testExePath)) {
-        throw "テスト実行ファイルが見つかりません: $testExePath"
+        throw "テスト実行ファイルが見つかりません: $testExePath (-SkipBuild を付けずに実行するか、先に build.ps1 でビルドしてください)"
     }
 
-    Write-Host ''
     if ($Coverage) {
         # 計測・レポート生成のツールはリポジトリのツールマニフェスト (dotnet-tools.json) で版を固定している
         Write-Host 'ローカルツールを復元しています...'

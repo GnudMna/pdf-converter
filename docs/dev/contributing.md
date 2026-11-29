@@ -72,7 +72,7 @@ git branch -m <prefix>/<kebab-case>
 
 ### Pull Request
 
-- 作成前に `./scripts/build-and-test.ps1 -NoPause` を通す。CI がないため、このローカルの品質チェックが唯一の検査である。通せなかった項目は本文に書く
+- 作成前に `./scripts/build/test.ps1 -NoPause` を通す。CI がないため、このローカルの品質チェックが唯一の検査である。通せなかった項目は本文に書く
 - 向き先は `develop`。リリースのときだけ [ブランチの流れ](#ブランチの流れ) の向きに従う
 - タイトルはコミットメッセージと同じ `<Type>: <日本語の要約>` にする。`develop` への Squash で、タイトルとその参照番号がコミットの件名、本文がコミットの本文になる (`.gitea/default_merge_message/SQUASH_TEMPLATE.md`)
 - 本文は [テンプレート](../../.github/PULL_REQUEST_TEMPLATE.md) に沿って書く。項目は次のとおり
@@ -116,8 +116,8 @@ git branch -m <prefix>/<kebab-case>
 | 既知の不具合・回避策 | `docs/user/troubleshooting.md` |
 | 利用者に見える挙動 | `CHANGELOG.md` の `Unreleased` |
 | 構成・設計・ビルド手順・リリース手順 | `docs/dev/` の該当ページ |
-| mdBook の版 | `scripts/licenses/user-docs-notices.txt` |
-| PDFiumCore の版 | `scripts/licenses/PDFium.txt` |
+| mdBook の版 | `scripts/publish/licenses/user-docs-notices.txt` |
+| PDFiumCore の版 | `scripts/publish/licenses/PDFium.txt` |
 
 `docs/user/` はインストーラーに同梱してオフラインで読むため、`docs/user/` の外へ相対リンクしない。`docs/user/changelog.md` は `CHANGELOG.md` を取り込むだけのため編集しない。
 
@@ -125,7 +125,7 @@ git branch -m <prefix>/<kebab-case>
 
 | パッケージ | 注意点 |
 | :--- | :--- |
-| PDFiumCore | ネイティブ DLL は [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries/releases) のビルド。`scripts/licenses/PDFium.txt` を同じ版のリリースに含まれるライセンスに差し替える。不一致は `generate-third-party-notices.ps1` がエラーにする |
+| PDFiumCore | ネイティブ DLL は [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries/releases) のビルド。`scripts/publish/licenses/PDFium.txt` を同じ版のリリースに含まれるライセンスに差し替える。不一致は `generate-third-party-notices.ps1` がエラーにする |
 | そのほかの NuGet パッケージ | 更新後に `README.md` のオープンソース一覧の版を合わせる。ライセンスが変わっていないか確かめる |
 | dotnet ローカルツール | `dotnet-tools.json` (カバレッジの計測・レポート生成)。`dotnet tool update <パッケージ名>` で更新する |
 | .NET SDK | 最低版は `global.json` で固定している。コード解析のレベル (`AnalysisLevel`) は SDK の版に固定しているため、SDK を上げるときは `src/Directory.Build.props` の値と、増えたルールの警告を確かめる |

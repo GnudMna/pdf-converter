@@ -24,7 +24,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'build-common.ps1')
+. (Join-Path $PSScriptRoot '..\common\build-common.ps1')
 . (Join-Path $PSScriptRoot 'update-signing.ps1')
 
 $shouldPauseOnExit = -not $NoPause -and (Test-DoubleClickLaunch)

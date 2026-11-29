@@ -40,7 +40,7 @@
   <!--
     依存パッケージのロック。推移的な依存も packages.lock.json に固定し、復元のたびに解決し直されないようにする。
     Platform ごとに RuntimeIdentifier が変わるため、両方の RID をまとめて復元し、x64 / x86 のどちらで復元してもロックファイルが同じになるようにする。
-    ロックファイルと食い違う復元は、scripts/build-and-test.ps1 と scripts/build-installer.ps1 が locked mode で検出する。
+    ロックファイルと食い違う復元は、scripts/build/build.ps1 と scripts/publish/build-installer.ps1 が locked mode で検出する。
   -->
   <PropertyGroup>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>

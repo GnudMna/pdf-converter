@@ -11,7 +11,7 @@ namespace PdfConverter.Services
     /// </summary>
     /// <remarks>
     /// zip は署名を検証してから展開するが、展開先の外への書き込みと過大な展開は署名とは別に拒否する<br/>
-    /// マニフェスト (<see cref="PortableMode.ManifestFileName"/>) は <c>scripts/build-portable.ps1</c> が作り、
+    /// マニフェスト (<see cref="PortableMode.ManifestFileName"/>) は <c>scripts/publish/build-portable.ps1</c> が作り、
     /// 更新時に旧版のファイルを消すために使う。利用者のデータ (<see cref="PortableMode.DataDirectoryName"/>) は含めない
     /// </remarks>
     public static class PortableUpdatePackage

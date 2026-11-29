@@ -1,6 +1,6 @@
 # PDF Converter — リリース用バージョン更新の共通関数
 #
-# scripts/release.ps1 からドットソースして使用します。
+# scripts/release/release.ps1 からドットソースして使用します。
 #   . (Join-Path $PSScriptRoot 'release-version.ps1')
 
 # ======================================================================

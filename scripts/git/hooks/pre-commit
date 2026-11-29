@@ -13,4 +13,4 @@ else
     shell=powershell.exe
 fi
 
-exec "$shell" -NoProfile -ExecutionPolicy Bypass -File "$root/scripts/check-pre-commit.ps1"
+exec "$shell" -NoProfile -ExecutionPolicy Bypass -File "$root/scripts/git/check-pre-commit.ps1"

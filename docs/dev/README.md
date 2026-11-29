@@ -30,10 +30,15 @@ pdf-converter/
 │  │  └─ Views/                    # 画面 (Panels/ にメイン画面の各パネル、Behaviors/ に添付ビヘイビア)
 │  ├─ PdfConverter.Console/        # コンソール用の起動プログラム (pdfconv.exe。本体の終了を待ち、標準入出力を中継する)
 │  └─ PdfConverter.Tests/          # xUnit v3 単体テスト (本体と同じフォルダー構成。Helpers/ にテスト補助)
-├─ scripts/                        # Inno Setup スクリプトとビルド用 PowerShell
-│  ├─ git/hooks/                   # Git フック (pre-commit・pre-push。install-hooks.ps1 で有効化)
-│  ├─ portable/                    # ポータブル版の zip に入れるマーカー (portable.txt)
-│  └─ licenses/                    # NuGet パッケージに含まれないライセンス全文・ドキュメント素材の表示
+├─ scripts/                        # ビルド・配布・リリース用の PowerShell と Inno Setup スクリプト
+│  ├─ common/                      # 各スクリプトが読み込む共通関数 (build-common.ps1)
+│  ├─ build/                       # ビルド・テスト・書式 (build.ps1・test.ps1 (ビルドを含む)・format.ps1・coverage.settings.xml)
+│  ├─ publish/                     # インストーラー・ポータブル版・利用者向けドキュメントの生成 (PdfConverter.iss を含む)
+│  │  ├─ portable/                 # ポータブル版の zip に入れるマーカー (portable.txt)
+│  │  └─ licenses/                 # NuGet パッケージに含まれないライセンス全文・ドキュメント素材の表示
+│  ├─ release/                     # リリース・更新署名 (release.ps1・sign-update.ps1 など)
+│  └─ git/                         # Git フックの有効化・無効化 (install-hooks.ps1・uninstall-hooks.ps1)
+│     └─ hooks/                    # Git フック本体 (pre-commit・pre-push)
 ├─ docs/
 │  ├─ user/                        # 利用者向けドキュメント (mdBook の原稿。インストーラーに同梱)
 │  └─ dev/                         # 開発者向けドキュメント (この文書)

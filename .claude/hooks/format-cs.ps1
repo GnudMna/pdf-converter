@@ -1,7 +1,7 @@
 # Claude Code の PostToolUse フック: Edit / Write で変更した src\ 配下の C# ファイルの書式を直す
 #
 # 改行コード (CRLF)・文字コード・インデント・末尾の空白など .editorconfig の書式を dotnet format whitespace で整える。
-# build-and-test.ps1 の書式チェックで落ちるのを、編集の時点で防ぐためのもの。
+# build.ps1 の書式チェックで落ちるのを、編集の時点で防ぐためのもの。
 # 標準入力にフックの入力 (JSON) を受け取る。書式の修正に失敗しても編集自体は止めない (常に終了コード 0)。
 
 $ErrorActionPreference = 'Stop'

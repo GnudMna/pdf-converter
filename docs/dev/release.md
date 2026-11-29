@@ -2,12 +2,12 @@
 
 ## インストーラーの作成
 
-`scripts/build-installer.ps1` が、配布用の出力からセットアップ EXE を作る。[Inno Setup 6](https://jrsoftware.org/isinfo.php) と mdBook 0.5.4 が必要である ([開発環境とビルド](setup.md#必要なツール) を参照)。
+`scripts/publish/build-installer.ps1` が、配布用の出力からセットアップ EXE を作る。[Inno Setup 6](https://jrsoftware.org/isinfo.php) と mdBook 0.5.4 が必要である ([開発環境とビルド](setup.md#必要なツール) を参照)。
 
 ```powershell
-./scripts/build-installer.ps1 -NoPause                  # x64 版 (既定)
-./scripts/build-installer.ps1 -NoPause -Platform all    # x86 と x64 の両方
-./scripts/build-installer.ps1 -NoPause -SkipBuild       # publish 済みの出力をそのまま使う
+./scripts/publish/build-installer.ps1 -NoPause                  # x64 版 (既定)
+./scripts/publish/build-installer.ps1 -NoPause -Platform all    # x86 と x64 の両方
+./scripts/publish/build-installer.ps1 -NoPause -SkipBuild       # publish 済みの出力をそのまま使う
 ```
 
 スクリプトは次を行う。
@@ -37,17 +37,17 @@
 
 ## ポータブル版の作成
 
-`scripts/build-portable.ps1` が、インストーラーと同じ publish 出力からポータブル版の zip を作る。Inno Setup は不要で、mdBook は必要。
+`scripts/publish/build-portable.ps1` が、インストーラーと同じ publish 出力からポータブル版の zip を作る。Inno Setup は不要で、mdBook は必要。
 
 ```powershell
-./scripts/build-portable.ps1 -NoPause                  # x64 版 (既定)
-./scripts/build-portable.ps1 -NoPause -Platform all    # x86 と x64 の両方
-./scripts/build-portable.ps1 -NoPause -SkipBuild       # publish 済みの出力をそのまま使う (build-installer.ps1 の直後など)
+./scripts/publish/build-portable.ps1 -NoPause                  # x64 版 (既定)
+./scripts/publish/build-portable.ps1 -NoPause -Platform all    # x86 と x64 の両方
+./scripts/publish/build-portable.ps1 -NoPause -SkipBuild       # publish 済みの出力をそのまま使う (build-installer.ps1 の直後など)
 ```
 
-publish・`THIRD-PARTY-NOTICES.txt` の生成・ドキュメントの複製は `build-installer.ps1` と共通 (`scripts/publish-common.ps1`) で、そのあと次を行う。
+publish・`THIRD-PARTY-NOTICES.txt` の生成・ドキュメントの複製は `build-installer.ps1` と共通 (`scripts/publish/publish-common.ps1`) で、そのあと次を行う。
 
-1. publish 出力を `artifacts/portable/<Platform>/` に複製し、`LICENSE.txt` とマーカー `portable.txt` (`scripts/portable/portable.txt`) を加える
+1. publish 出力を `artifacts/portable/<Platform>/` に複製し、`LICENSE.txt` とマーカー `portable.txt` (`scripts/publish/portable/portable.txt`) を加える
 2. 含めるすべてのファイルの相対パスを `portable-manifest.txt` に書き出す (自身を含む)
 3. `dist/PdfConverter-<版>-<Platform>-portable.zip` に圧縮する (フォルダーを挟まず、zip の直下にファイルを置く)
 4. 署名用の秘密鍵が設定されていれば、`sign-update.ps1` で `.sig` を付ける
@@ -56,19 +56,19 @@ publish・`THIRD-PARTY-NOTICES.txt` の生成・ドキュメントの複製は `
 
 ## 同梱するドキュメント
 
-`scripts/build-user-docs.ps1` が `docs/user/` を HTML 化する。
+`scripts/publish/build-user-docs.ps1` が `docs/user/` を HTML 化する。
 
 - 原稿を `artifacts/user-docs-src/` に複製し、`CHANGELOG.md` から利用者向けの `changelog.md` を作ってから `artifacts/user-docs/` へビルドする。`CHANGELOG.md` は最初の `## ` 見出しより前 (書き方の規約) を除き、リンクを書き換える
 - mdBook は版によって出力のファイル名と同梱素材が変わるため、`$script:UserDocsMdBookVersion` (0.5.4) に固定している。異なる版ではエラーにする
 - ビルド後に、必要なページ (`$script:UserDocsRequiredPages`)・リンク切れ・同梱素材を検証する。`docs/user/` にページを足したら、`SUMMARY.md` とあわせて `$script:UserDocsRequiredPages` にも追加する
 
-mdBook の版を上げるときは、出力に含まれる素材 (テーマ・highlight.js・clipboard.js・Font Awesome など) を確かめ、`scripts/licenses/user-docs-notices.txt` の表示を更新する。
+mdBook の版を上げるときは、出力に含まれる素材 (テーマ・highlight.js・clipboard.js・Font Awesome など) を確かめ、`scripts/publish/licenses/user-docs-notices.txt` の表示を更新する。
 
 ## サードパーティ通知
 
-`scripts/generate-third-party-notices.ps1` が、`obj/project.assets.json` と NuGet パッケージのメタデータから `THIRD-PARTY-NOTICES.txt` を作る。self-contained で同梱する .NET ランタイムのライセンスと、末尾に `scripts/licenses/user-docs-notices.txt` (ドキュメントの素材の表示) を含める。
+`scripts/publish/generate-third-party-notices.ps1` が、`obj/project.assets.json` と NuGet パッケージのメタデータから `THIRD-PARTY-NOTICES.txt` を作る。self-contained で同梱する .NET ランタイムのライセンスと、末尾に `scripts/publish/licenses/user-docs-notices.txt` (ドキュメントの素材の表示) を含める。
 
-NuGet パッケージに含まれないライセンス全文は `scripts/licenses/` に置く。PDFium のネイティブ DLL のライセンス (`PDFium.txt`) は PDFiumCore の版と一致している必要があり、不一致はエラーにする ([開発の進め方](contributing.md#依存パッケージの更新) を参照)。
+NuGet パッケージに含まれないライセンス全文は `scripts/publish/licenses/` に置く。PDFium のネイティブ DLL のライセンス (`PDFium.txt`) は PDFiumCore の版と一致している必要があり、不一致はエラーにする ([開発の進め方](contributing.md#依存パッケージの更新) を参照)。
 
 ## 更新の署名
 
@@ -76,13 +76,13 @@ NuGet パッケージに含まれないライセンス全文は `scripts/license
 
 | ファイル | 役割 |
 | :--- | :--- |
-| `scripts/new-update-signing-key.ps1` | キーペア (ECDSA P-256) を作る。秘密鍵を PEM で書き出し、アプリに埋め込む公開鍵を表示する |
-| `scripts/sign-update.ps1` | `dist/` の `PdfConverter-<版>-*-setup.exe` と `PdfConverter-<版>-*-portable.zip` に署名し、隣へ `.sig` を出力する |
-| `scripts/update-signing.ps1` | 上の 2 つとリリース用スクリプトが使う共通関数。署名対象の組み立ては `UpdateSignatureVerifier.BuildMessage` と一致させる |
+| `scripts/release/new-update-signing-key.ps1` | キーペア (ECDSA P-256) を作る。秘密鍵を PEM で書き出し、アプリに埋め込む公開鍵を表示する |
+| `scripts/release/sign-update.ps1` | `dist/` の `PdfConverter-<版>-*-setup.exe` と `PdfConverter-<版>-*-portable.zip` に署名し、隣へ `.sig` を出力する |
+| `scripts/release/update-signing.ps1` | 上の 2 つとリリース用スクリプトが使う共通関数。署名対象の組み立ては `UpdateSignatureVerifier.BuildMessage` と一致させる |
 
 初回の準備は次のとおり。
 
-1. `./scripts/new-update-signing-key.ps1 -OutputPath <秘密鍵の保存先>` で鍵を作る
+1. `./scripts/release/new-update-signing-key.ps1 -OutputPath <秘密鍵の保存先>` で鍵を作る
 2. 表示された公開鍵を `src/PdfConverter/Infrastructure/UpdateSigningKey.cs` の `PublicKey` に設定してコミットする (公開鍵は秘密ではない)
 3. 環境変数 `PDF_CONVERTER_UPDATE_SIGNING_KEY` に秘密鍵のパスを設定する
 
@@ -92,22 +92,22 @@ NuGet パッケージに含まれないライセンス全文は `scripts/license
 
 ## リリース
 
-`scripts/release.ps1` が、バージョン更新からインストーラーとポータブル版の作成までを一括で行う。事前に `CHANGELOG.md` の `Unreleased` に変更項目がそろっていることを確かめ、更新の署名用キー ([更新の署名](#更新の署名)) を設定しておく。インストーラー作成まで行う場合は、署名のために PowerShell 7 以降 (`pwsh`) で実行する。
+`scripts/release/release.ps1` が、バージョン更新からインストーラーとポータブル版の作成までを一括で行う。事前に `CHANGELOG.md` の `Unreleased` に変更項目がそろっていることを確かめ、更新の署名用キー ([更新の署名](#更新の署名)) を設定しておく。インストーラー作成まで行う場合は、署名のために PowerShell 7 以降 (`pwsh`) で実行する。
 
 ```powershell
 git fetch origin develop
 git switch -c release/v1.1.0 origin/develop
 
-./scripts/release.ps1 -Version 1.1.0 -NoPause          # バージョンを明示
-./scripts/release.ps1 -Bump Minor -NoPause             # 現在のバージョンから上げる
-./scripts/release.ps1 -Version 1.1.0 -DryRun -NoPause  # 更新内容の確認のみ (ファイル・Git は変更しない)
+./scripts/release/release.ps1 -Version 1.1.0 -NoPause          # バージョンを明示
+./scripts/release/release.ps1 -Bump Minor -NoPause             # 現在のバージョンから上げる
+./scripts/release/release.ps1 -Version 1.1.0 -DryRun -NoPause  # 更新内容の確認のみ (ファイル・Git は変更しない)
 ```
 
 スクリプトは次を順に行う。
 
 1. ブランチ名 (`release/v<版>`) と新バージョンの一致・作業ツリーがクリーンであること・更新の署名用キーの設定を確認する
 2. `AssemblyInfo.cs` のバージョン 3 属性と `CHANGELOG.md` (`Unreleased` を `## x.y.z - 日付` へ移す) を更新する
-3. `build-and-test.ps1` で品質チェックを行う (Release 構成。対象プラットフォームごと)
+3. `test.ps1` で品質チェック (復元・書式チェック・ビルド・単体テスト) を行う (Release 構成。対象プラットフォームごと)
 4. `Release: vx.y.z` でコミットする
 5. `build-installer.ps1` でインストーラーを作り、署名 (`.sig`) を付ける
 6. `build-portable.ps1` でポータブル版の zip を作り、署名を付ける (インストーラーを作った場合は、その publish 出力を使う)
@@ -123,7 +123,7 @@ git switch -c release/v1.1.0 origin/develop
 | `-AllowDirty` | 未コミットの変更があっても続ける |
 | `-NoPause` | 完了後のキー入力待ちを省く |
 
-バージョンと `CHANGELOG.md` の書き換え処理は `scripts/release-version.ps1` にまとめ、`release.ps1` から読み込んでいる。`README.md` のバージョンバッジは shields.io が GitHub の最新のリリース (下書き・プレリリースを除く) から版を取得するため、リリース時に書き換えない。GitHub Release を公開した時点で新しい版の表示に変わる。
+バージョンと `CHANGELOG.md` の書き換え処理は `scripts/release/release-version.ps1` にまとめ、`release.ps1` から読み込んでいる。`README.md` のバージョンバッジは shields.io が GitHub の最新のリリース (下書き・プレリリースを除く) から版を取得するため、リリース時に書き換えない。GitHub Release を公開した時点で新しい版の表示に変わる。
 
 ### リリース後の作業
 

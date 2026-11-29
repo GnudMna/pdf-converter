@@ -21,7 +21,7 @@ dotnet build src/PdfConverter.slnx -c Debug -p:Platform=x64
 dotnet build src/PdfConverter.slnx -c Release -p:Platform=x86
 
 # 復元・ビルド・単体テストの一括実行 (作業の完了前に通す品質チェック)
-./scripts/build-and-test.ps1 -NoPause
+./scripts/build/test.ps1 -NoPause
 ```
 
 `scripts/` の各スクリプトは、エクスプローラーからのダブルクリック起動と判定すると終了時にキー入力を待つ。ターミナルから実行するときは `-NoPause` を付ける。
@@ -35,7 +35,7 @@ dotnet build src/PdfConverter.slnx -c Release -p:Platform=x86
 | ビルド | `src/PdfConverter/bin/<Platform>/<Configuration>/` |
 | 配布用 (publish) | `src/PdfConverter/bin/<Platform>/publish/` |
 
-Release ビルドでは PDB を出力しない。配布用の出力は `scripts/build-installer.ps1` (インストーラー) と `scripts/build-portable.ps1` (ポータブル版の zip) が作る ([インストーラーとリリース](release.md) を参照)。
+Release ビルドでは PDB を出力しない。配布用の出力は `scripts/publish/build-installer.ps1` (インストーラー) と `scripts/publish/build-portable.ps1` (ポータブル版の zip) が作る ([インストーラーとリリース](release.md) を参照)。
 
 ### コード解析
 
@@ -47,10 +47,10 @@ Release ビルドでは PDB を出力しない。配布用の出力は `scripts/
 
 ### 書式チェック
 
-`build-and-test.ps1` は、ビルドの前に `dotnet format whitespace --verify-no-changes` で `src/` 配下の C# ファイルの書式 (改行コード・文字コード・インデント・末尾の空白など `.editorconfig` の設定) を確かめる。命名・スタイル・解析のルールはビルド (`EnforceCodeStyleInBuild`) で検出するため、ここでは扱わない。違反は次で直す。
+`build.ps1` は、ビルドの前に `dotnet format whitespace --verify-no-changes` で `src/` 配下の C# ファイルの書式 (改行コード・文字コード・インデント・末尾の空白など `.editorconfig` の設定) を確かめる。命名・スタイル・解析のルールはビルド (`EnforceCodeStyleInBuild`) で検出するため、ここでは扱わない。違反は次で直す。
 
 ```powershell
-./scripts/format.ps1 -NoPause
+./scripts/build/format.ps1 -NoPause
 ```
 
 Claude Code では、`.claude/settings.json` の PostToolUse フック (`.claude/hooks/format-cs.ps1`) が、編集した C# ファイルに同じ修正を自動でかける。
@@ -59,7 +59,7 @@ Claude Code では、`.claude/settings.json` の PostToolUse フック (`.claude
 
 `src/Directory.Build.props` の `RestorePackagesWithLockFile` で、推移的な依存も含めて各プロジェクトの `packages.lock.json` に版を固定している。`RuntimeIdentifiers` に `win-x64` と `win-x86` を両方指定しているため、どちらのプラットフォームで復元してもロックファイルは同じになる。
 
-`build-and-test.ps1` と `build-installer.ps1` は locked mode で復元し、ロックファイルと食い違うとエラー (NU1004 など) にする。`PackageReference` を変えたら、次でロックファイルを更新して同じ変更に含める。
+`build.ps1` と `build-installer.ps1` は locked mode で復元し、ロックファイルと食い違うとエラー (NU1004 など) にする。`PackageReference` を変えたら、次でロックファイルを更新して同じ変更に含める。
 
 ```powershell
 dotnet restore src/PdfConverter.slnx -p:Platform=x64
@@ -85,7 +85,7 @@ VS Code では `.vscode/launch.json` の次の構成でデバッグできる (�
 & "src/PdfConverter/bin/x64/Debug/PDF Converter.exe" -o "C:\out" "C:\docs\report.pdf"    # バッチ変換
 ```
 
-開発中の実行も、ログ・設定・一時ファイルはインストール版と同じ場所を使う ([アーキテクチャ](architecture.md#ファイルの置き場所) を参照)。ポータブル版の動作を確かめるときは、ビルド出力の `PDF Converter.exe` の隣に `portable.txt` (`scripts/portable/portable.txt`) を置く。設定とログはビルド出力の `UserData\` に入る。
+開発中の実行も、ログ・設定・一時ファイルはインストール版と同じ場所を使う ([アーキテクチャ](architecture.md#ファイルの置き場所) を参照)。ポータブル版の動作を確かめるときは、ビルド出力の `PDF Converter.exe` の隣に `portable.txt` (`scripts/publish/portable/portable.txt`) を置く。設定とログはビルド出力の `UserData\` に入る。
 
 ## 更新の取得先
 

@@ -92,7 +92,7 @@
 
 ```powershell
 # 復元・ビルド・単体テストの一括実行
-./scripts/build-and-test.ps1 -NoPause
+./scripts/build/test.ps1 -NoPause
 
 # ビルドだけ
 dotnet build src/PdfConverter.slnx -c Release -p:Platform=x64

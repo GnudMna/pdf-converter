@@ -2,13 +2,13 @@
 #
 # build-installer.ps1 / build-portable.ps1 からドットソースして使用します。単体では実行しません。
 # build-common.ps1 を先にドットソースしておく必要があります。
-#   . (Join-Path $PSScriptRoot 'build-common.ps1')
+#   . (Join-Path $PSScriptRoot '..\common\build-common.ps1')
 #   . (Join-Path $PSScriptRoot 'publish-common.ps1')
 #
 # 配布物はどちらも、dotnet publish (Release・self-contained) の出力 src\PdfConverter\bin\<Platform>\publish に
 # THIRD-PARTY-NOTICES.txt と利用者向けドキュメント (docs\) を加えたものから作ります。
 
-$script:PublishRepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$script:PublishRepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $script:PublishProjectPath = Join-Path $script:PublishRepoRoot 'src\PdfConverter\PdfConverter.csproj'
 $script:PublishAssemblyInfoPath = Join-Path $script:PublishRepoRoot 'src\PdfConverter\Properties\AssemblyInfo.cs'
 $script:PublishDistDir = Join-Path $script:PublishRepoRoot 'dist'
@@ -157,7 +157,7 @@ function Invoke-UpdateSigning {
 
     Write-Host '配布物に署名しています...'
     $global:LASTEXITCODE = 0
-    & $pwsh.Source -NoProfile -File (Join-Path $PSScriptRoot 'sign-update.ps1') -Version $AppVersion -NoPause
+    & $pwsh.Source -NoProfile -File (Join-Path $PSScriptRoot '..\release\sign-update.ps1') -Version $AppVersion -NoPause
     if ($LASTEXITCODE -ne 0) {
         throw "署名に失敗しました (終了コード: $LASTEXITCODE)"
     }

@@ -1,6 +1,6 @@
 ; PDF Converter — Inno Setup スクリプト
 ; ビルド例:
-;   iscc /DAppVersion=x.x.x /DPlatform=x64 /DSourceDir="..\src\PdfConverter\bin\x64\publish" PdfConverter.iss
+;   iscc /DAppVersion=x.x.x /DPlatform=x64 /DSourceDir="..\..\src\PdfConverter\bin\x64\publish" PdfConverter.iss
 ;
 ; AppVersion は必須です。通常は build-installer.ps1 が AssemblyInfo.cs から取得して渡します。
 ; SourceDir は dotnet publish (self-contained) の出力です。.NET ランタイムを同梱するため事前インストールは不要です。
@@ -9,7 +9,7 @@
 ; UAC の昇格ダイアログ（「不明な発行元」）を表示させない構成です。
 
 #ifndef AppVersion
-  #error AppVersion is required. Pass /DAppVersion=x.y.z (e.g. via scripts\build-installer.ps1).
+  #error AppVersion is required. Pass /DAppVersion=x.y.z (e.g. via scripts\publish\build-installer.ps1).
 #endif
 
 #ifndef Platform
@@ -18,9 +18,9 @@
 
 #ifndef SourceDir
   #if Platform == "x86"
-    #define SourceDir "..\src\PdfConverter\bin\x86\publish"
+    #define SourceDir "..\..\src\PdfConverter\bin\x86\publish"
   #else
-    #define SourceDir "..\src\PdfConverter\bin\x64\publish"
+    #define SourceDir "..\..\src\PdfConverter\bin\x64\publish"
   #endif
 #endif
 
@@ -38,10 +38,10 @@ DefaultDirName={localappdata}\Programs\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=no
 DisableProgramGroupPage=yes
-LicenseFile=..\LICENSE
-OutputDir=..\dist
+LicenseFile=..\..\LICENSE
+OutputDir=..\..\dist
 OutputBaseFilename=PdfConverter-{#AppVersion}-{#Platform}-setup
-SetupIconFile=..\src\PdfConverter\Assets\app.ico
+SetupIconFile=..\..\src\PdfConverter\Assets\app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -74,7 +74,7 @@ Type: filesandordirs; Name: "{app}\docs"
 ; THIRD-PARTY-NOTICES.txt と docs\ (利用者向けドキュメント) は build-installer.ps1 がビルド出力へ生成します
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; 本アプリの使用許諾 (ウィザードでも LicenseFile として表示する)。メモ帳で開けるよう拡張子を付ける
-Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]
 ; スタートメニューの「PDF Converter」フォルダー (%AppData%\Microsoft\Windows\Start Menu\Programs\PDF Converter)

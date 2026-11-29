@@ -19,9 +19,9 @@ if ($env:PDF_CONVERTER_SKIP_HOOK -eq '1') {
     exit 0
 }
 
-. (Join-Path $PSScriptRoot 'build-common.ps1')
+. (Join-Path $PSScriptRoot '..\common\build-common.ps1')
 
-$repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
+$repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 
 Write-Host 'pre-commit: 書式を検証しています...'
 try {

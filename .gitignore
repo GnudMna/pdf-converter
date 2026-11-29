@@ -174,7 +174,7 @@ _TeamCity*
 # Coverlet is a free, cross platform Code Coverage Tool
 coverage*.json
 coverage*.xml
-!scripts/coverage.settings.xml
+!scripts/build/coverage.settings.xml
 coverage*.info
 
 # Visual Studio code coverage results
