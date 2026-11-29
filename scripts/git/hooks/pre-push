@@ -1,0 +1,17 @@
+#!/bin/sh
+# PDF Converter pre-push: test.ps1 (復元・書式チェック・ビルド・単体テスト。Debug / x64)
+# x86・Release 構成は /check とリリース前 (release.ps1) で実行する
+
+if [ "$PDF_CONVERTER_SKIP_HOOK" = "1" ]; then
+    exit 0
+fi
+
+root="$(git rev-parse --show-toplevel)" || exit 1
+
+if command -v pwsh >/dev/null 2>&1; then
+    shell=pwsh
+else
+    shell=powershell.exe
+fi
+
+exec "$shell" -NoProfile -ExecutionPolicy Bypass -File "$root/scripts/build/test.ps1" -NoPause

@@ -1,0 +1,44 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using PdfConverter.Services;
+using Xunit;
+
+namespace PdfConverter.Tests.Services
+{
+    /// <summary>
+    /// <see cref="StaTaskRunner"/> の動作を検証する
+    /// </summary>
+    public class StaTaskRunnerTests
+    {
+        /********************************************************************************/
+        /*                              パブリックメソッド                              */
+        /********************************************************************************/
+        /// <summary>
+        /// キャンセル時にクリーンアップ処理が呼び出されることを検証する
+        /// </summary>
+        [Fact]
+        public async Task RunAsync_Cancellation_InvokesCancelCleanup()
+        {
+            using (var cts = new CancellationTokenSource())
+            {
+                var cleanupInvoked = false;
+
+                Task<int> task = StaTaskRunner.RunAsync(
+                    _ =>
+                    {
+                        Thread.Sleep(TimeSpan.FromSeconds(10));
+                        return 1;
+                    },
+                    () => cleanupInvoked = true,
+                    cts.Token);
+
+                cts.CancelAfter(50);
+
+                Func<Task> act = async () => await task.ConfigureAwait(false);
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(act);
+                Assert.True(cleanupInvoked);
+            }
+        }
+    }
+}

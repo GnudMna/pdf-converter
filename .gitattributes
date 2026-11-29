@@ -1,0 +1,10 @@
+# 改行コードは .editorconfig (end_of_line = crlf) に合わせ、個人の core.autocrlf に依存させない
+* text=auto eol=crlf
+
+# Git フックは sh が実行するため LF にする (CRLF だと行末の CR がコマンドの一部になる)
+scripts/git/hooks/* text eol=lf
+
+# バイナリ
+*.png binary
+*.ico binary
+*.pdf binary
