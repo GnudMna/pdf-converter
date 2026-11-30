@@ -14,13 +14,13 @@ namespace PdfConverter.Services
     /// <summary>
     /// Microsoft Word COM を使用して Word ファイルを PDF に変換するサービス
     /// </summary>
-    public class MicrosoftWordToPdfConversionService : IWordToPdfConversionService
+    public class MicrosoftWordToPdfConversionService : IWordToPdfConversionService, IPendingConversionWaiter
     {
         /********************************************************************************/
         /*                                 ローカル変数                                 */
         /********************************************************************************/
         /// <summary>まだ終わっていない Word の変換スレッドと、キャンセルにより開始した終了処理 (値は使わない)</summary>
-        private static readonly ConcurrentDictionary<Task, byte> PendingCleanups = new ConcurrentDictionary<Task, byte>();
+        private readonly ConcurrentDictionary<Task, byte> _pendingCleanups = new ConcurrentDictionary<Task, byte>();
 
         /// <summary>Word → PDF 変換設定</summary>
         private readonly IWordToPdfConversionSettings _settings;
@@ -84,14 +84,14 @@ namespace PdfConverter.Services
                 {
                     // キャンセルは STA スレッドの終了を待たずに通知されるため、スレッド側の後片付けも待てるよう実行中は記録する
                     var threadFinished = new TaskCompletionSource();
-                    PendingCleanups.TryAdd(threadFinished.Task, 0);
+                    _pendingCleanups.TryAdd(threadFinished.Task, 0);
                     try
                     {
                         return ConvertOnStaThread(wordFilePath, _settings, comHolder, token);
                     }
                     finally
                     {
-                        PendingCleanups.TryRemove(threadFinished.Task, out _);
+                        _pendingCleanups.TryRemove(threadFinished.Task, out _);
                         threadFinished.TrySetResult();
                     }
                 },
@@ -106,11 +106,11 @@ namespace PdfConverter.Services
         /// キャンセルは終了処理の完了を待たずに通知されるため、直後にプロセスを閉じる呼び出し元 (バッチ実行) が Word を残さないために使う
         /// </summary>
         /// <param name="timeout">待機上限時間</param>
-        internal static void WaitForPendingCleanup(TimeSpan timeout)
+        public void WaitForPending(TimeSpan timeout)
         {
             try
             {
-                Task.WaitAll(PendingCleanups.Keys.ToArray(), timeout);
+                Task.WaitAll(_pendingCleanups.Keys.ToArray(), timeout);
             }
             catch (AggregateException ex)
             {
@@ -123,10 +123,10 @@ namespace PdfConverter.Services
         /*                             プライベートメソッド                             */
         /********************************************************************************/
         /// <summary>
-        /// Word の終了処理を開始し、完了を <see cref="WaitForPendingCleanup"/> で待てるよう記録する
+        /// Word の終了処理を開始し、完了を <see cref="WaitForPending"/> で待てるよう記録する
         /// </summary>
         /// <param name="comHolder">Word COM オブジェクトの参照</param>
-        private static void TrackCleanup(WordComHolder comHolder)
+        private void TrackCleanup(WordComHolder comHolder)
         {
             Task cleanupTask = comHolder.CleanupWithKillFallbackAsync();
             if (cleanupTask.IsCompleted)
@@ -134,9 +134,9 @@ namespace PdfConverter.Services
                 return;
             }
 
-            PendingCleanups.TryAdd(cleanupTask, 0);
+            _pendingCleanups.TryAdd(cleanupTask, 0);
             _ = cleanupTask.ContinueWith(
-                completed => PendingCleanups.TryRemove(completed, out _),
+                completed => _pendingCleanups.TryRemove(completed, out _),
                 CancellationToken.None,
                 TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default);

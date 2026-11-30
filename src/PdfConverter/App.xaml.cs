@@ -122,11 +122,18 @@ namespace PdfConverter
         /// キャンセル直後も裏で続く Word・LibreOffice の終了処理が終わるまで待つ<br/>
         /// 変換用スレッドはバックグラウンドスレッドのため、終わる前にプロセスを閉じると Word が残り、使用中の LibreOffice プロファイルも削除してしまう
         /// </summary>
-        private static void WaitForConversionCleanup()
+        private void WaitForConversionCleanup()
         {
+            if (_serviceProvider == null)
+            {
+                return;
+            }
+
             TimeSpan timeout = MicrosoftWordToPdfConversionService.CleanupGracePeriod + PendingCleanupMargin;
-            MicrosoftWordToPdfConversionService.WaitForPendingCleanup(timeout);
-            LibreOfficeToPdfConversionService.WaitForPendingConversion(timeout);
+            foreach (IPendingConversionWaiter waiter in _serviceProvider.GetServices<IPendingConversionWaiter>())
+            {
+                waiter.WaitForPending(timeout);
+            }
         }
 
         /// <summary>

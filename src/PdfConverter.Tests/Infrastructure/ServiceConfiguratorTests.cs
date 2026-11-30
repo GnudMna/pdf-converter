@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using PdfConverter.Infrastructure;
 using PdfConverter.Services;
@@ -46,6 +47,21 @@ namespace PdfConverter.Tests.Infrastructure
             Assert.NotNull(provider.GetService(typeof(IImageExportSettings)));
             Assert.NotNull(provider.GetService(typeof(IUserSettingsService)));
             Assert.NotNull(provider.GetService(typeof(IBatchExportService)));
+        }
+
+        /// <summary>
+        /// Word と LibreOffice の終了待ちが、変換サービスと同じ Singleton インスタンスとして登録されることを検証する
+        /// </summary>
+        [Fact]
+        public void Configure_RegistersPendingConversionWaitersAsSingletonConversionServices()
+        {
+            var provider = CreateProvider();
+
+            var waiters = provider.GetServices<IPendingConversionWaiter>().ToList();
+
+            Assert.Equal(2, waiters.Count);
+            Assert.Contains(provider.GetRequiredService<MicrosoftWordToPdfConversionService>(), waiters);
+            Assert.Contains(provider.GetRequiredService<LibreOfficeToPdfConversionService>(), waiters);
         }
 
         /// <summary>

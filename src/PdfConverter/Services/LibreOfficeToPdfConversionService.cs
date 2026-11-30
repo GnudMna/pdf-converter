@@ -18,7 +18,7 @@ namespace PdfConverter.Services
     /// 変換に失敗した場合 (タイムアウト・キャンセルによる強制終了を含む) は、
     /// ロックファイルなどが残ったプロファイルを使わないよう次回の変換で作り直す
     /// </remarks>
-    public sealed class LibreOfficeToPdfConversionService : IWordToPdfConversionService
+    public sealed class LibreOfficeToPdfConversionService : IWordToPdfConversionService, IPendingConversionWaiter, IDisposable
     {
         /********************************************************************************/
         /*                                     定数                                     */
@@ -31,11 +31,11 @@ namespace PdfConverter.Services
         /*                                 ローカル変数                                 */
         /********************************************************************************/
         /// <summary>変換専用プロファイルを使う変換を 1 件ずつに制限するセマフォ</summary>
-        private static readonly SemaphoreSlim ProfileSemaphore = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim _profileSemaphore = new SemaphoreSlim(1, 1);
 
         /// <summary>現在の変換専用プロファイルの絶対パス (未作成または作り直しが必要な場合は <c>null</c>)</summary>
-        /// <remarks><see cref="ProfileSemaphore"/> を取得している間のみ読み書きする</remarks>
-        private static string? _profileDirectory;
+        /// <remarks><see cref="_profileSemaphore"/> を取得している間のみ読み書きする</remarks>
+        private string? _profileDirectory;
 
         /// <summary>Word → PDF 変換設定</summary>
         private readonly IWordToPdfConversionSettings _settings;
@@ -64,17 +64,23 @@ namespace PdfConverter.Services
             return Task.Run(() => ConvertInternal(wordFilePath, cancellationToken), cancellationToken);
         }
 
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            _profileSemaphore.Dispose();
+        }
+
         /// <summary>
         /// 実行中の変換が終わり、変換専用プロファイルが使われなくなるまで待つ<br/>
         /// キャンセルは soffice の終了を待たずに通知されるため、直後にプロファイルを含むインスタンスディレクトリを削除する呼び出し元が、
         /// 使用中のプロファイルを消さないために使う
         /// </summary>
         /// <param name="timeout">待機上限時間</param>
-        internal static void WaitForPendingConversion(TimeSpan timeout)
+        public void WaitForPending(TimeSpan timeout)
         {
-            if (ProfileSemaphore.Wait(timeout))
+            if (_profileSemaphore.Wait(timeout))
             {
-                ProfileSemaphore.Release();
+                _profileSemaphore.Release();
             }
             else
             {
@@ -98,7 +104,7 @@ namespace PdfConverter.Services
 
             string sofficePath = LibreOfficePathHelper.Resolve(_settings.LibreOfficePath);
 
-            ProfileSemaphore.Wait(cancellationToken);
+            _profileSemaphore.Wait(cancellationToken);
             try
             {
                 string profileDirectory = GetOrCreateProfileDirectory();
@@ -114,7 +120,7 @@ namespace PdfConverter.Services
             }
             finally
             {
-                ProfileSemaphore.Release();
+                _profileSemaphore.Release();
             }
         }
 
@@ -227,11 +233,11 @@ namespace PdfConverter.Services
         /// 変換専用プロファイルのパスを返す (未作成・作り直しが必要な場合は新しいパスを決める)
         /// </summary>
         /// <remarks>
-        /// 呼び出し元で <see cref="ProfileSemaphore"/> を取得していること<br/>
+        /// 呼び出し元で <see cref="_profileSemaphore"/> を取得していること<br/>
         /// ディレクトリ自体は LibreOffice が初回起動時に作成する
         /// </remarks>
         /// <returns>インスタンスディレクトリ配下のプロファイルの絶対パス</returns>
-        private static string GetOrCreateProfileDirectory()
+        private string GetOrCreateProfileDirectory()
         {
             string instancePath = PdfConverterTempDirectory.EnsureInstanceDirectoryExists();
             if (_profileDirectory == null
@@ -247,12 +253,12 @@ namespace PdfConverter.Services
         /// 変換に失敗したプロファイルを破棄し、次回の変換で別のパスに作り直させる
         /// </summary>
         /// <remarks>
-        /// 呼び出し元で <see cref="ProfileSemaphore"/> を取得していること<br/>
+        /// 呼び出し元で <see cref="_profileSemaphore"/> を取得していること<br/>
         /// 強制終了直後は LibreOffice の子プロセスがファイルを開いたままのことがあるため、削除はベストエフォートとし、
         /// 削除できなかった場合もインスタンスディレクトリと一緒に終了時に削除される
         /// </remarks>
         /// <param name="profileDirectory">破棄するプロファイルの絶対パス</param>
-        private static void ResetProfileDirectory(string profileDirectory)
+        private void ResetProfileDirectory(string profileDirectory)
         {
             if (string.Equals(_profileDirectory, profileDirectory, StringComparison.OrdinalIgnoreCase))
             {
