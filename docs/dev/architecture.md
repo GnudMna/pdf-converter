@@ -75,6 +75,8 @@ cmd や PowerShell は GUI アプリの終了を待たず、標準入出力の�
 | `PdfPreviewCoordinator` | ファイルの読み込み (Word は PDF へ変換)・パスワードの入力要求・ページ数の取得・プレビューの描画・ページ移動 |
 | `PdfSaveCoordinator` | 保存ページの決定・上書き確認・画像の一括保存・PDF として保存 |
 
+`PdfPreviewCoordinator` は操作の順序と画面への反映だけを持ち、部品を次のクラスに分ける。古い操作の結果を画面に反映しないための世代番号は `PreviewOperationTracker`、ドキュメントの読み込み・パスワードの入力要求・ページ数の取得は `PreviewDocumentLoader`、ページ番号の検証は `PreviewPageNumberResolver`、表示領域に応じたプレビューの描画サイズは `PreviewViewportSizing` が担う。
+
 Coordinator は `MainViewModel` を直接参照せず、必要な状態だけを持つホストインターフェース (`IPreviewCoordinatorHost` / `ISaveCoordinatorHost`。まとめたものが `IMainViewModelHost`) を受け取る。実装は `MainViewModelCoordinatorHost` が `MainViewModel` へ委譲する。キャンセル・進捗・ステータスの制御は `ICoordinatorSession` で行う。
 
 この分離により、Coordinator はテスト用のホスト (`Tests/Helpers/TestMainViewModelHost`) で単体テストできる。
@@ -84,6 +86,7 @@ Coordinator は `MainViewModel` を直接参照せず、必要な状態だけを
 ### PDF の描画 (`PdfConversionService` / `PdfiumDocument`)
 
 - `PdfiumDocument` は PDFiumCore の薄いラッパー。PDFium はスレッドセーフでないため、呼び出しはすべてグローバルロックで直列化する
+- `PdfConversionService` は描画と保存の流れだけを持ち、文書の読み込み・キャッシュ・パスワードは `PdfDocumentProvider`、描画倍率の計算は `PdfRenderScale`、保存先への一括反映と巻き戻しは `StagedFileCommitter` に分ける。`StagedFileCommitter` はファイル操作だけで完結するため、PDFium を使わずにテストできる
 - 1 ページあたりの描画画素数は x64 で 3 億、x86 で 1 億までに制限する。超える場合は描画せずに失敗させる (保存では書き出しを始める前に中断する)
 - 64 MB 以下の PDF はファイル全体をメモリにキャッシュする。それより大きい PDF は、PDFium が要求した範囲だけをファイルから読む
 - プレビューとページ数の取得では、直近に開いた文書を開いたまま再利用する

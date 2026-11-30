@@ -133,34 +133,6 @@ namespace PdfConverter.Tests.Services
         }
 
         /// <summary>
-        /// PDF ヘッダーの探索位置の境界・不正入力を検証する
-        /// </summary>
-        [Theory]
-        [InlineData(0, 0)]
-        [InlineData(1, 1)]
-        [InlineData(1024, 1024)]
-        [InlineData(1025, -1)]
-        public void FindPdfHeaderOffset_LeadingBytes_ReturnsExpectedOffset(int leadingLength, int expected)
-        {
-            byte[] bytes = Enumerable.Repeat((byte)0, leadingLength)
-                .Concat(new[] { (byte)'%', (byte)'P', (byte)'D', (byte)'F', (byte)'-' })
-                .ToArray();
-
-            Assert.Equal(expected, PdfConversionService.FindPdfHeaderOffset(bytes));
-        }
-
-        /// <summary>
-        /// null・4 バイト未満・ヘッダーなしの入力で -1 を返すことを検証する
-        /// </summary>
-        [Fact]
-        public void FindPdfHeaderOffset_InvalidInput_ReturnsMinusOne()
-        {
-            Assert.Equal(-1, PdfConversionService.FindPdfHeaderOffset(null));
-            Assert.Equal(-1, PdfConversionService.FindPdfHeaderOffset(new byte[] { (byte)'%', (byte)'P', (byte)'D' }));
-            Assert.Equal(-1, PdfConversionService.FindPdfHeaderOffset(System.Text.Encoding.ASCII.GetBytes("NOT A PDF FILE")));
-        }
-
-        /// <summary>
         /// キャンセル済みトークンでは OperationCanceledException がスローされることを検証する
         /// </summary>
         [Fact]
@@ -726,23 +698,6 @@ namespace PdfConverter.Tests.Services
             }
         }
 
-        /// <summary>
-        /// プレビューの描画倍率は、出力解像度を上限に最大サイズへ収まる倍率になることを検証する
-        /// </summary>
-        [Theory]
-        [InlineData(200, 200, 4.0, 100, 100, 0.5)]
-        [InlineData(200, 100, 4.0, 100, 100, 0.5)]
-        [InlineData(200, 200, 1.0, 1000, 1000, 1.0)]
-        [InlineData(1000, 1, 1.0, 10, 10, 1.0)]
-        public void ComputePreviewScale_ReturnsScaleWithinMaxSize(double pageWidth, double pageHeight, double renderScale, int maxPixelWidth, int maxPixelHeight, double expected)
-        {
-            double scale = PdfConversionService.ComputePreviewScale(pageWidth, pageHeight, renderScale, maxPixelWidth, maxPixelHeight);
-
-            Assert.Equal(expected, scale, precision: 9);
-        }
-
-        /// <summary>
-        /// メモリキャッシュの上限を超える PDF でも、ページ数の取得とページの描画ができることを検証する
         /// </summary>
         [Fact]
         public async Task ConvertPdfPageToImageAsync_FileLargerThanCacheLimit_RendersPage()
