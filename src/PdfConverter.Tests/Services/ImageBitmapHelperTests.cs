@@ -119,6 +119,38 @@ namespace PdfConverter.Tests.Services
         }
 
         /// <summary>
+        /// 透明・半透明・不透明の画素が、アルファ値に応じて白と合成され、すべて不透明になることを検証する
+        /// </summary>
+        [Fact]
+        public void ApplyTransparency_WhenFlattened_BlendsEachPixelWithWhite()
+        {
+            StaTestHelper.Run(() =>
+            {
+                // BGRA (乗算前) で、透明な黒・半透明の黒・不透明な赤を縦に並べる
+                byte[] pixels =
+                [
+                    0, 0, 0, 0,
+                    0, 0, 0, 128,
+                    0, 0, 255, 255,
+                ];
+                var source = BitmapSource.Create(1, 3, 96, 96, PixelFormats.Bgra32, null, pixels, 4);
+
+                var result = ImageBitmapHelper.ApplyTransparency(source, preserveTransparency: false);
+
+                byte[] actual = new byte[pixels.Length];
+                result.CopyPixels(actual, 4, 0);
+                Assert.Equal(
+                    new byte[]
+                    {
+                        255, 255, 255, 255,
+                        127, 127, 127, 255,
+                        0, 0, 255, 255,
+                    },
+                    actual);
+            });
+        }
+
+        /// <summary>
         /// null の BitmapSource を渡した場合に ArgumentNullException がスローされることを検証する
         /// </summary>
         [Fact]

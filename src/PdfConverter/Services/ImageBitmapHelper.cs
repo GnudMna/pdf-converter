@@ -15,8 +15,8 @@ namespace PdfConverter.Services
         /********************************************************************************/
         /*                                     定数                                     */
         /********************************************************************************/
-        /// <summary>WPF の描画座標 (DPI に依存しない単位) が 1 インチあたりに持つ数</summary>
-        private const double NativeDpi = 96.0;
+        /// <summary>Pbgra32 の 1 画素あたりのバイト数</summary>
+        private const int BytesPerPixel = 4;
 
 
         /********************************************************************************/
@@ -112,26 +112,45 @@ namespace PdfConverter.Services
         /// </summary>
         /// <param name="source">透明チャンネルを持つ画像</param>
         /// <returns>白背景に合成されたビットマップ</returns>
-        /// <remarks>描画の座標は DPI に依存しない単位 (1/96 インチ) のため、ビットマップ全体を覆うよう DPI に応じて換算する</remarks>
-        private static RenderTargetBitmap FlattenOntoWhiteBackground(BitmapSource source)
+        /// <remarks>
+        /// <see cref="RenderTargetBitmap"/> は表示先のないセッション (切断中のセッションなど) で何も描かないことがあるため、画素を直接計算する。
+        /// </remarks>
+        private static WriteableBitmap FlattenOntoWhiteBackground(BitmapSource source)
         {
             var width = source.PixelWidth;
             var height = source.PixelHeight;
-            var dpiX = source.DpiX;
-            var dpiY = source.DpiY;
-            var area = new Rect(0, 0, width * NativeDpi / dpiX, height * NativeDpi / dpiY);
+            var premultiplied = new FormatConvertedBitmap(source, PixelFormats.Pbgra32, null, 0);
+            var bitmap = new WriteableBitmap(width, height, source.DpiX, source.DpiY, PixelFormats.Pbgra32, null);
 
-            var visual = new DrawingVisual();
-            using (var dc = visual.RenderOpen())
+            // 大きな画像でも追加のメモリが増えないよう、1 行ずつ処理する
+            var stride = width * BytesPerPixel;
+            var row = new byte[stride];
+            for (int y = 0; y < height; y++)
             {
-                dc.DrawRectangle(Brushes.White, null, area);
-                dc.DrawImage(source, area);
+                premultiplied.CopyPixels(new Int32Rect(0, y, width, 1), row, stride, 0);
+                BlendRowWithWhite(row);
+                bitmap.WritePixels(new Int32Rect(0, y, width, 1), row, stride, 0);
             }
 
-            var bitmap = new RenderTargetBitmap(width, height, dpiX, dpiY, PixelFormats.Pbgra32);
-            bitmap.Render(visual);
             bitmap.Freeze();
             return bitmap;
+        }
+
+        /// <summary>
+        /// 乗算済みアルファ (Pbgra32) の画素列を白背景に合成し、不透明にする
+        /// </summary>
+        /// <param name="row">合成する画素列 (結果で上書きする)</param>
+        private static void BlendRowWithWhite(byte[] row)
+        {
+            for (int i = 0; i < row.Length; i += BytesPerPixel)
+            {
+                // 色は乗算済みのため、白の寄与 (255 - アルファ) を足すだけでよい
+                int white = byte.MaxValue - row[i + 3];
+                row[i] = (byte)(row[i] + white);
+                row[i + 1] = (byte)(row[i + 1] + white);
+                row[i + 2] = (byte)(row[i + 2] + white);
+                row[i + 3] = byte.MaxValue;
+            }
         }
 
         /// <summary>
