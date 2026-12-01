@@ -20,15 +20,15 @@ View (XAML)  ──バインディング・コマンド──▶  MainViewModel
 
 ## 起動の流れ
 
-エントリーポイントは `App.OnStartup` (`App.xaml.cs`)。
+エントリーポイントは `App.OnStartup` (`App.xaml.cs`)。`App` は共通の初期化と起動経路の振り分けを持ち、バッチ変換と GUI の処理は `Infrastructure/Startup/` の `BatchStartup` / `GuiStartup` に置く (ポータブル版の更新は `PortableUpdateCommand`)。
 
 1. `GlobalExceptionHandler.Register` で未処理例外の捕捉を始める
 2. `UserSettingsInitializer.Initialize` でユーザー設定を読み込む。`user.config` が壊れていれば削除して既定値に戻し、バージョンアップ後の初回起動なら前の版の設定を引き継ぐ
 3. `PdfConverterTempDirectory.CleanupStaleEntries` で、24 時間より古い他インスタンスの一時ファイルを削除する
 4. `BatchCliParser.TryParse` で起動引数を調べる。`-` で始まる引数や `/?` が 1 つでもあればバッチ変換として扱う
-   - **バッチ変換:** `ServiceConfigurator.Configure` で DI コンテナを組み、`BatchCancellationScope` (Ctrl+C をキャンセルに変換) の下で `IBatchExportService.RunAsync` を同期的に待つ。終了時は Word の後片付けを待ち、一時ファイルを削除して、終了コードを付けて `Shutdown` する
-   - **GUI:** `ThemeManager.Initialize` でテーマを適用し、DI コンテナから `MainWindow` を取得して表示する。ファイルパスの引数があれば、`ApplicationStartupHelper.TryGetInitialDocumentPath` で最初に開けるパスを選んで読み込む
-5. 終了時 (`App.OnExit`) は DI コンテナを破棄し、このインスタンスの一時ディレクトリを削除する
+   - **バッチ変換:** `BatchStartup` が `ServiceConfigurator.Configure` で DI コンテナを組み、`BatchCancellationScope` (Ctrl+C をキャンセルに変換) の下で `IBatchExportService.RunAsync` を同期的に待つ。終了時は Word の後片付けを待ち、一時ファイルを削除して終了コードを返し、`App` がそのコードで `Shutdown` する
+   - **GUI:** `GuiStartup` が `ThemeManager.Initialize` でテーマを適用し、DI コンテナから `MainWindow` を取得して表示する。ファイルパスの引数があれば、`ApplicationStartupHelper.TryGetInitialDocumentPath` で最初に開けるパスを選んで読み込む
+5. 終了時 (`App.OnExit`) は `GuiStartup.Exit` が Word・LibreOffice の後片付けを待ってから DI コンテナを破棄し、続けてこのインスタンスの一時ディレクトリを削除する
 
 本体は GUI サブシステムの実行ファイルのため、バッチ変換の出力は `BatchConsoleHelper` が親プロセスのコンソールへ接続して書き込む。
 cmd や PowerShell は GUI アプリの終了を待たず、標準入出力のリダイレクトも引き継がれないため、コンソールからの実行用に `src/PdfConverter.Console/` の `pdfconv.exe` を本体と同じフォルダーへ同梱する。本体を `ProjectReference` で参照して publish 出力へ含める (.NET ランタイムは本体と共有する)。標準入出力を 3 本とも中継し、本体の終了を待って終了コードを返す。Ctrl+C は本体が片付けを終えるまで待つため、`pdfconv.exe` 側では無視する。
@@ -110,7 +110,7 @@ Coordinator は `MainViewModel` を直接参照せず、必要な状態だけを
 
 `BatchCliParser` が解析した `BatchCliOptions` に従い、ファイルごとに PDF の取得 (Word は変換)・画像の保存または PDF の保存を行う。終了コードは `BatchCliParser` の定数 (`0` 成功 / `1` 変換エラー / `2` 引数エラー) を返す。オプションと終了コードの仕様は利用者向けの [コマンドライン](../user/cli.md) を正とする。
 
-パスワードは `--password` のほか、`--password-file`・`--password-env`・`--password-stdin` で渡せる。解析 (`BatchCliParser`) は指定先を `BatchCliOptions` に記録するだけで、読み取りは `App.TryRunBatchMode` が `BatchPasswordResolver` で行う。読み取れなければ変換を始めずに引数エラー (終了コード `2`) とする。
+パスワードは `--password` のほか、`--password-file`・`--password-env`・`--password-stdin` で渡せる。解析 (`BatchCliParser`) は指定先を `BatchCliOptions` に記録するだけで、読み取りは `BatchStartup` が `BatchPasswordResolver` で行う。読み取れなければ変換を始めずに引数エラー (終了コード `2`) とする。
 
 呼び出し元は UI スレッドで完了を同期的に待つため、処理全体を `Task.Run` でスレッドプールに載せてデッドロックを避けている。
 
