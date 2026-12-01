@@ -80,7 +80,7 @@ namespace PdfConverter.Infrastructure.Startup
             finally
             {
                 // キャンセル直後は Word の終了処理が裏で続いているため、終わる前にプロセスを閉じて Word を残さないよう待つ
-                PendingConversionCleanup.Wait(serviceProvider);
+                PendingOperationCleanup.Wait(serviceProvider);
 
                 if (serviceProvider is IDisposable disposable)
                 {

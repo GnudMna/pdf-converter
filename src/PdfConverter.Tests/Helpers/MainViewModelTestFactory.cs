@@ -29,7 +29,7 @@ namespace PdfConverter.Tests.Helpers
                 dialog.Object,
                 clipboard.Object,
                 new PdfPreviewCoordinator(pdf.Object, documentPdfSource.Object),
-                new PdfSaveCoordinator(pdf.Object, documentPdfSource.Object, dialog.Object),
+                new PdfSaveCoordinator(pdf.Object, documentPdfSource.Object, dialog.Object, new PendingSaveTracker()),
                 wordToPdfSettings.Object,
                 imageExportSettings.Object,
                 userSettings.Object));

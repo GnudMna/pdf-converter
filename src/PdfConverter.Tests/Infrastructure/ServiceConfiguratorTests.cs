@@ -50,16 +50,17 @@ namespace PdfConverter.Tests.Infrastructure
         }
 
         /// <summary>
-        /// Word と LibreOffice の終了待ちが、変換サービスと同じ Singleton インスタンスとして登録されることを検証する
+        /// 保存・Word・LibreOffice の終了待ちが、処理を行う側と同じ Singleton インスタンスとして登録されることを検証する
         /// </summary>
         [Fact]
-        public void Configure_RegistersPendingConversionWaitersAsSingletonConversionServices()
+        public void Configure_RegistersPendingOperationWaitersAsSingletons()
         {
             var provider = CreateProvider();
 
-            var waiters = provider.GetServices<IPendingConversionWaiter>().ToList();
+            var waiters = provider.GetServices<IPendingOperationWaiter>().ToList();
 
-            Assert.Equal(2, waiters.Count);
+            Assert.Equal(3, waiters.Count);
+            Assert.Contains(provider.GetRequiredService<PendingSaveTracker>(), waiters);
             Assert.Contains(provider.GetRequiredService<MicrosoftWordToPdfConversionService>(), waiters);
             Assert.Contains(provider.GetRequiredService<LibreOfficeToPdfConversionService>(), waiters);
         }

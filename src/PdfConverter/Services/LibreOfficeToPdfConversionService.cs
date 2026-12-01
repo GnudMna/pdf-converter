@@ -18,7 +18,7 @@ namespace PdfConverter.Services
     /// 変換に失敗した場合 (タイムアウト・キャンセルによる強制終了を含む) は、
     /// ロックファイルなどが残ったプロファイルを使わないよう次回の変換で作り直す
     /// </remarks>
-    public sealed class LibreOfficeToPdfConversionService : IWordToPdfConversionService, IPendingConversionWaiter, IDisposable
+    public sealed class LibreOfficeToPdfConversionService : IWordToPdfConversionService, IPendingOperationWaiter, IDisposable
     {
         /********************************************************************************/
         /*                                     定数                                     */

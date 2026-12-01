@@ -26,9 +26,9 @@ View (XAML)  ──バインディング・コマンド──▶  MainViewModel
 2. `UserSettingsInitializer.Initialize` でユーザー設定を読み込む。`user.config` が壊れていれば削除して既定値に戻し、バージョンアップ後の初回起動なら前の版の設定を引き継ぐ
 3. `PdfConverterTempDirectory.CleanupStaleEntries` で、24 時間より古い他インスタンスの一時ファイルを削除する
 4. `BatchCliParser.TryParse` で起動引数を調べる。`-` で始まる引数や `/?` が 1 つでもあればバッチ変換として扱う
-   - **バッチ変換:** `BatchStartup` が `ServiceConfigurator.Configure` で DI コンテナを組み、`BatchCancellationScope` (Ctrl+C をキャンセルに変換) の下で `IBatchExportService.RunAsync` を同期的に待つ。終了時は Word の後片付けを待ち、一時ファイルを削除して終了コードを返し、`App` がそのコードで `Shutdown` する
+   - **バッチ変換:** `BatchStartup` が `ServiceConfigurator.Configure` で DI コンテナを組み、`BatchCancellationScope` (Ctrl+C をキャンセルに変換) の下で `IBatchExportService.RunAsync` を同期的に待つ。終了時は Word・LibreOffice の後片付けを待ち、一時ファイルを削除して終了コードを返し、`App` がそのコードで `Shutdown` する
    - **GUI:** `GuiStartup` が `ThemeManager.Initialize` でテーマを適用し、DI コンテナから `MainWindow` を取得して表示する。ファイルパスの引数があれば、`ApplicationStartupHelper.TryGetInitialDocumentPath` で最初に開けるパスを選んで読み込む
-5. 終了時 (`App.OnExit`) は `GuiStartup.Exit` が Word・LibreOffice の後片付けを待ってから DI コンテナを破棄し、続けてこのインスタンスの一時ディレクトリを削除する
+5. 終了時 (`App.OnExit`) は `GuiStartup.Exit` が裏で続く処理を待ってから DI コンテナを破棄し、続けてこのインスタンスの一時ディレクトリを削除する。処理中にウィンドウを閉じると、キャンセルを要求した直後に終了へ進むためである。待機は `PendingOperationCleanup` が `IPendingOperationWaiter` を上限時間まで順に待つ。対象は保存 (`PendingSaveTracker`。保存先のステージングディレクトリや一時ファイルを残さない) と、Word・LibreOffice の後片付けである。UI スレッドを塞いで待つため、対象の処理は UI スレッドへ戻らずに完了する必要がある
 
 本体は GUI サブシステムの実行ファイルのため、バッチ変換の出力は `BatchConsoleHelper` が親プロセスのコンソールへ接続して書き込む。文字コードは、リダイレクト・パイプの場合も接続先コンソールの出力コードページに合わせる (受け取り側の cmd や PowerShell が同じコードページで解釈するため)。`pdfconv.exe` はバイト列を変換せずに中継する。
 cmd や PowerShell は GUI アプリの終了を待たず、標準入出力のリダイレクトも引き継がれないため、コンソールからの実行用に `src/PdfConverter.Console/` の `pdfconv.exe` を本体と同じフォルダーへ同梱する。本体を `ProjectReference` で参照して publish 出力へ含める (.NET ランタイムは本体と共有する)。標準入出力を 3 本とも中継し、本体の終了を待って終了コードを返す。Ctrl+C は本体が片付けを終えるまで待つため、`pdfconv.exe` 側では無視する。

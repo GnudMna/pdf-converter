@@ -27,6 +27,9 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <summary>ダイアログサービス</summary>
         private readonly IDialogService _dialogService;
 
+        /// <summary>アプリケーションの終了前に完了を待つ保存処理の記録先</summary>
+        private readonly PendingSaveTracker _pendingSaveTracker;
+
 
         /********************************************************************************/
         /*                                コンストラクタ                                */
@@ -37,14 +40,17 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <param name="pdfService">PDF 変換サービス</param>
         /// <param name="documentPdfSourceService">入力ドキュメントから PDF ソースを提供するサービス</param>
         /// <param name="dialogService">ダイアログサービス</param>
+        /// <param name="pendingSaveTracker">アプリケーションの終了前に完了を待つ保存処理の記録先</param>
         public PdfSaveCoordinator(
             IPdfConversionService pdfService,
             IDocumentPdfSourceService documentPdfSourceService,
-            IDialogService dialogService)
+            IDialogService dialogService,
+            PendingSaveTracker pendingSaveTracker)
         {
             _pdfService = pdfService;
             _documentPdfSourceService = documentPdfSourceService;
             _dialogService = dialogService;
+            _pendingSaveTracker = pendingSaveTracker;
         }
 
 
@@ -145,7 +151,7 @@ namespace PdfConverter.ViewModels.Coordinators
                     host.SetStatus(report.Message, StatusKind.Progress);
                 });
 
-                await _pdfService.SavePdfPagesToImagesAsync(
+                await _pendingSaveTracker.Track(_pdfService.SavePdfPagesToImagesAsync(
                     pdfPath,
                     pageIndexes,
                     folderPath,
@@ -156,7 +162,7 @@ namespace PdfConverter.ViewModels.Coordinators
                     preserveTransparency,
                     jpegQuality,
                     progress,
-                    cancellationToken);
+                    cancellationToken));
 
                 host.ProgressValue = 100;
                 host.SetStatus("画像の保存が完了しました。", StatusKind.Success);
@@ -224,7 +230,8 @@ namespace PdfConverter.ViewModels.Coordinators
 
                 // 大きな PDF やネットワークドライブへの保存で UI スレッドを塞がないよう、コピーはスレッドプールで行う
                 // 失敗・キャンセル時に既存ファイルを壊さないよう、一時ファイルへ書き出してから置き換える
-                await Task.Run(() => AtomicFileCopyHelper.CopyAsync(pdfPath, destinationPath, overwrite: true, cancellationToken), cancellationToken);
+                await _pendingSaveTracker.Track(
+                    Task.Run(() => AtomicFileCopyHelper.CopyAsync(pdfPath, destinationPath, overwrite: true, cancellationToken), cancellationToken));
                 host.SetStatus($"PDF を保存しました: {destinationPath}", StatusKind.Success);
                 ApplicationLogger.Info("Save", $"PDF export completed: {destinationPath}");
             }

@@ -14,7 +14,7 @@ namespace PdfConverter.Services
     /// <summary>
     /// Microsoft Word COM を使用して Word ファイルを PDF に変換するサービス
     /// </summary>
-    public class MicrosoftWordToPdfConversionService : IWordToPdfConversionService, IPendingConversionWaiter
+    public class MicrosoftWordToPdfConversionService : IWordToPdfConversionService, IPendingOperationWaiter
     {
         /********************************************************************************/
         /*                                 ローカル変数                                 */

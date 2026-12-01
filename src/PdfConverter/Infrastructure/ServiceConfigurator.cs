@@ -32,9 +32,12 @@ namespace PdfConverter.Infrastructure
             services.AddSingleton<IUserSettingsService, UserSettingsService>();
             services.AddSingleton<MicrosoftWordToPdfConversionService>();
             services.AddSingleton<LibreOfficeToPdfConversionService>();
-            services.AddSingleton<IPendingConversionWaiter>(provider =>
+            services.AddSingleton<PendingSaveTracker>();
+            services.AddSingleton<IPendingOperationWaiter>(provider =>
+                provider.GetRequiredService<PendingSaveTracker>());
+            services.AddSingleton<IPendingOperationWaiter>(provider =>
                 provider.GetRequiredService<MicrosoftWordToPdfConversionService>());
-            services.AddSingleton<IPendingConversionWaiter>(provider =>
+            services.AddSingleton<IPendingOperationWaiter>(provider =>
                 provider.GetRequiredService<LibreOfficeToPdfConversionService>());
             services.AddSingleton<IWordToPdfConversionService>(provider =>
                 new SelectableWordToPdfConversionService(

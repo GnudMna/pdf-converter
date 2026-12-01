@@ -64,7 +64,7 @@ namespace PdfConverter.Infrastructure.Startup
         /// </summary>
         public void Exit()
         {
-            PendingConversionCleanup.Wait(_serviceProvider);
+            PendingOperationCleanup.Wait(_serviceProvider);
 
             ThemeManager.Shutdown();
 

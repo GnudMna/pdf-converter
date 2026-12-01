@@ -485,6 +485,63 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
         }
 
 
+        /// <summary>
+        /// キャンセル後も画像の保存処理が後始末を終えるまで、終了待ちが完了しないことを検証する
+        /// </summary>
+        [Fact]
+        public async Task SaveAsync_CancelledWhileSaving_WaitForPendingBlocksUntilSaveCompletes()
+        {
+            var tracker = new PendingSaveTracker();
+            var pdf = new Mock<IPdfConversionService>();
+            var dialog = new Mock<IDialogService>();
+            var coordinator = new PdfSaveCoordinator(
+                pdf.Object, DocumentPdfSourceTestHelper.CreatePassthrough().Object, dialog.Object, tracker);
+            var serviceSave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            string folder = CreateTempDirectory();
+            dialog.Setup(d => d.ShowFolderBrowserDialog()).Returns(folder);
+            pdf.Setup(p => p.GetPdfPageCountAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(1);
+            pdf.Setup(p => p.SavePdfPagesToImagesAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<IEnumerable<int>>(),
+                    It.IsAny<string>(),
+                    It.IsAny<bool>(),
+                    It.IsAny<ResolutionMode>(),
+                    It.IsAny<double>(),
+                    It.IsAny<OutputImageFormat>(),
+                    It.IsAny<bool>(),
+                    It.IsAny<int>(),
+                    It.IsAny<IProgress<SaveProgressReport>>(),
+                    It.IsAny<CancellationToken>()))
+                .Returns(serviceSave.Task);
+            var host = new TestMainViewModelHost
+            {
+                FilePath = "C:\\sample.pdf",
+                PageCount = 1,
+                ResolutionValue = "1080",
+            };
+
+            try
+            {
+                Task save = coordinator.SaveAsync(host);
+                Task waiting = Task.Run(() => tracker.WaitForPending(TimeSpan.FromSeconds(30)), TestContext.Current.CancellationToken);
+
+                Task first = await Task.WhenAny(waiting, Task.Delay(200, TestContext.Current.CancellationToken));
+                Assert.NotSame(waiting, first);
+
+                serviceSave.SetCanceled(TestContext.Current.CancellationToken);
+                await waiting;
+                await save;
+
+                Assert.Contains("キャンセル", host.StatusMessage);
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+
+
         /********************************************************************************/
         /*                             プライベートメソッド                             */
         /********************************************************************************/
@@ -502,7 +559,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
             pdf = new Mock<IPdfConversionService>();
             dialog = new Mock<IDialogService>();
             documentPdfSource = DocumentPdfSourceTestHelper.CreatePassthrough();
-            return new PdfSaveCoordinator(pdf.Object, documentPdfSource.Object, dialog.Object);
+            return new PdfSaveCoordinator(pdf.Object, documentPdfSource.Object, dialog.Object, new PendingSaveTracker());
         }
 
         private static string CreateTempDirectory()
