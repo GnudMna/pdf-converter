@@ -81,6 +81,7 @@ namespace PdfConverter.ViewModels.Coordinators
             int jpegQuality = host.JpegQuality;
             bool isAllPagesSelected = host.IsAllPagesSelected;
             string pageRange = host.PageRange;
+            string documentName = PageImageFileNameHelper.GetDocumentName(host.FilePath);
 
             // 書式の誤りは Word 変換やフォルダー選択の前に知らせる。総ページ数を超えていないかの確認だけは変換後に行う
             if (!isAllPagesSelected && !TryValidatePageRangeFormat(host, pageRange))
@@ -139,7 +140,7 @@ namespace PdfConverter.ViewModels.Coordinators
                     host.PageRangeValidationMessage = null;
                 }
 
-                if (!ConfirmOverwriteExistingFiles(isAllPagesSelected, folderPath, pageIndexes, pageCount, outputImageFormat))
+                if (!ConfirmOverwriteExistingFiles(isAllPagesSelected, folderPath, documentName, pageIndexes, pageCount, outputImageFormat))
                 {
                     host.SetStatus("保存処理はキャンセルされました。", StatusKind.Info);
                     return;
@@ -155,6 +156,7 @@ namespace PdfConverter.ViewModels.Coordinators
                     pdfPath,
                     pageIndexes,
                     folderPath,
+                    documentName,
                     isAllPagesSelected,
                     resolutionMode,
                     resolutionValue,
@@ -293,6 +295,7 @@ namespace PdfConverter.ViewModels.Coordinators
         /// </summary>
         /// <param name="isAllPagesSelected">保存開始時に確定した、全ページ保存かどうか</param>
         /// <param name="folderPath">保存先フォルダーのパス</param>
+        /// <param name="documentName">出力ファイル名に使う文書名</param>
         /// <param name="pageIndexes">保存するページのインデックス</param>
         /// <param name="pageCount">保存対象の PDF の総ページ数 (ファイル名の桁数の決定に使う)</param>
         /// <param name="outputImageFormat">保存開始時に確定した出力画像形式</param>
@@ -300,6 +303,7 @@ namespace PdfConverter.ViewModels.Coordinators
         private bool ConfirmOverwriteExistingFiles(
             bool isAllPagesSelected,
             string folderPath,
+            string documentName,
             IEnumerable<int>? pageIndexes,
             int pageCount,
             OutputImageFormat outputImageFormat)
@@ -309,7 +313,7 @@ namespace PdfConverter.ViewModels.Coordinators
                 : pageIndexes;
 
             var existingFiles = pagesToSave
-                .Select(index => Path.Combine(folderPath, PageImageFileNameHelper.GetFileName(index, pageCount, outputImageFormat)))
+                .Select(index => Path.Combine(folderPath, PageImageFileNameHelper.GetFileName(documentName, index, pageCount, outputImageFormat)))
                 .Where(File.Exists)
                 .Select(Path.GetFileName)
                 .ToList();

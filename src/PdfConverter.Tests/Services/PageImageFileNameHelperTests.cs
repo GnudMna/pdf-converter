@@ -14,31 +14,42 @@ namespace PdfConverter.Tests.Services
         /*                              パブリックメソッド                              */
         /********************************************************************************/
         /// <summary>
-        /// ページ番号が総ページ数の桁数までゼロ埋めされることを検証する
+        /// ページ番号が総ページ数の桁数 (最低 3 桁) までゼロ埋めされることを検証する
         /// </summary>
         [Theory]
-        [InlineData(0, 1, "page_1.png")]
-        [InlineData(8, 9, "page_9.png")]
-        [InlineData(0, 10, "page_01.png")]
-        [InlineData(9, 10, "page_10.png")]
-        [InlineData(4, 150, "page_005.png")]
-        [InlineData(149, 150, "page_150.png")]
-        [InlineData(0, 1000, "page_0001.png")]
-        public void GetFileName_PadsPageNumberToPageCountDigits(int pageIndex, int pageCount, string expected)
+        [InlineData(0, 1, "report_page_001.png")]
+        [InlineData(8, 9, "report_page_009.png")]
+        [InlineData(9, 10, "report_page_010.png")]
+        [InlineData(4, 150, "report_page_005.png")]
+        [InlineData(998, 999, "report_page_999.png")]
+        [InlineData(0, 1000, "report_page_0001.png")]
+        public void GetFileName_PadsPageNumberToAtLeastThreeDigits(int pageIndex, int pageCount, string expected)
         {
-            Assert.Equal(expected, PageImageFileNameHelper.GetFileName(pageIndex, pageCount, OutputImageFormat.Png));
+            Assert.Equal(expected, PageImageFileNameHelper.GetFileName("report", pageIndex, pageCount, OutputImageFormat.Png));
         }
 
         /// <summary>
         /// 出力形式に応じた拡張子が付くことを検証する
         /// </summary>
         [Theory]
-        [InlineData(OutputImageFormat.Png, "page_2.png")]
-        [InlineData(OutputImageFormat.Jpeg, "page_2.jpg")]
-        [InlineData(OutputImageFormat.Bmp, "page_2.bmp")]
+        [InlineData(OutputImageFormat.Png, "report_page_002.png")]
+        [InlineData(OutputImageFormat.Jpeg, "report_page_002.jpg")]
+        [InlineData(OutputImageFormat.Bmp, "report_page_002.bmp")]
         public void GetFileName_AppendsFormatExtension(OutputImageFormat format, string expected)
         {
-            Assert.Equal(expected, PageImageFileNameHelper.GetFileName(1, 5, format));
+            Assert.Equal(expected, PageImageFileNameHelper.GetFileName("report", 1, 5, format));
+        }
+
+        /// <summary>
+        /// 文書名が拡張子を除いたファイル名になり、得られない場合は output になることを検証する
+        /// </summary>
+        [Theory]
+        [InlineData(@"C:\docs\report.pdf", "report")]
+        [InlineData(@"C:\docs\見積書 v1.2.docx", "見積書 v1.2")]
+        [InlineData(@"C:\docs\.pdf", "output")]
+        public void GetDocumentName_ReturnsFileNameWithoutExtension(string documentPath, string expected)
+        {
+            Assert.Equal(expected, PageImageFileNameHelper.GetDocumentName(documentPath));
         }
 
         /// <summary>
@@ -51,7 +62,7 @@ namespace PdfConverter.Tests.Services
         public void GetFileName_OutOfRange_ThrowsArgumentOutOfRangeException(int pageIndex, int pageCount)
         {
             Assert.Throws<ArgumentOutOfRangeException>(
-                () => PageImageFileNameHelper.GetFileName(pageIndex, pageCount, OutputImageFormat.Png));
+                () => PageImageFileNameHelper.GetFileName("report", pageIndex, pageCount, OutputImageFormat.Png));
         }
     }
 }

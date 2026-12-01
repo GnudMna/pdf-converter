@@ -69,6 +69,7 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     It.IsAny<IEnumerable<int>>(),
                     outputDir,
+                    Path.GetFileNameWithoutExtension(pdfPath),
                     true,
                     ResolutionMode.Width,
                     1080,
@@ -110,7 +111,7 @@ namespace PdfConverter.Tests.Services
         {
             string outputDir = CreateTempDirectory();
             string pdfPath = CreateTempPdfPath();
-            string existingFile = Path.Combine(outputDir, "page_1.png");
+            string existingFile = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(pdfPath) + "_page_001.png");
             File.WriteAllText(existingFile, "existing");
 
             var pdfService = new Mock<IPdfConversionService>();
@@ -139,6 +140,7 @@ namespace PdfConverter.Tests.Services
                 s => s.SavePdfPagesToImagesAsync(
                     It.IsAny<string>(),
                     It.IsAny<IEnumerable<int>>(),
+                    It.IsAny<string>(),
                     It.IsAny<string>(),
                     It.IsAny<bool>(),
                     It.IsAny<ResolutionMode>(),
@@ -359,7 +361,7 @@ namespace PdfConverter.Tests.Services
         }
 
         /// <summary>
-        /// 別フォルダーの同名ファイルを画像出力しても、出力サブフォルダーが重ならず連番が付くことを検証する
+        /// 別フォルダーの同名ファイルを画像出力しても、出力サブフォルダーと画像の文書名が重ならず連番が付くことを検証する
         /// </summary>
         [Fact]
         public async Task RunAsync_ImageExportWithSameFileNames_AssignsNumberedFolders()
@@ -368,6 +370,7 @@ namespace PdfConverter.Tests.Services
             string pdfA = CreateNamedTempFile("a", "x.pdf");
             string pdfB = CreateNamedTempFile("b", "x.pdf");
             var savedFolders = new List<string>();
+            var savedDocumentNames = new List<string>();
 
             var pdfService = new Mock<IPdfConversionService>();
             pdfService
@@ -378,6 +381,7 @@ namespace PdfConverter.Tests.Services
                     It.IsAny<string>(),
                     It.IsAny<IEnumerable<int>>(),
                     It.IsAny<string>(),
+                    It.IsAny<string>(),
                     It.IsAny<bool>(),
                     It.IsAny<ResolutionMode>(),
                     It.IsAny<double>(),
@@ -386,8 +390,12 @@ namespace PdfConverter.Tests.Services
                     It.IsAny<int>(),
                     It.IsAny<IProgress<SaveProgressReport>>(),
                     It.IsAny<CancellationToken>()))
-                .Callback<string, IEnumerable<int>, string, bool, ResolutionMode, double, OutputImageFormat, bool, int, IProgress<SaveProgressReport>, CancellationToken>(
-                    (_, _, folder, _, _, _, _, _, _, _, _) => savedFolders.Add(folder))
+                .Callback<string, IEnumerable<int>, string, string, bool, ResolutionMode, double, OutputImageFormat, bool, int, IProgress<SaveProgressReport>, CancellationToken>(
+                    (_, _, folder, documentName, _, _, _, _, _, _, _, _) =>
+                    {
+                        savedFolders.Add(folder);
+                        savedDocumentNames.Add(documentName);
+                    })
                 .Returns(Task.CompletedTask);
 
             var documentService = new Mock<IDocumentPdfSourceService>();
@@ -413,6 +421,7 @@ namespace PdfConverter.Tests.Services
             Assert.Equal(
                 new[] { Path.Combine(outputDir, "x"), Path.Combine(outputDir, "x_2") },
                 savedFolders);
+            Assert.Equal(new[] { "x", "x_2" }, savedDocumentNames);
         }
 
         /// <summary>
@@ -437,6 +446,7 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     It.IsAny<IEnumerable<int>>(),
                     outputDir,
+                    It.IsAny<string>(),
                     true,
                     It.IsAny<ResolutionMode>(),
                     It.IsAny<double>(),
@@ -562,6 +572,7 @@ namespace PdfConverter.Tests.Services
                 s => s.SavePdfPagesToImagesAsync(
                     It.IsAny<string>(),
                     It.IsAny<IEnumerable<int>>(),
+                    It.IsAny<string>(),
                     It.IsAny<string>(),
                     It.IsAny<bool>(),
                     It.IsAny<ResolutionMode>(),

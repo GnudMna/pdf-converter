@@ -137,7 +137,7 @@ namespace PdfConverter.Services
         }
 
         /// <inheritdoc/>
-        public async Task SavePdfPagesToImagesAsync(string filePath, IEnumerable<int>? pageIndexes, string folderPath, bool saveAllPages, ResolutionMode mode = ResolutionMode.Default, double value = 0, OutputImageFormat format = OutputImageFormat.Png, bool preserveTransparency = true, int jpegQuality = JpegQuality.Default, IProgress<SaveProgressReport>? progress = null, CancellationToken cancellationToken = default)
+        public async Task SavePdfPagesToImagesAsync(string filePath, IEnumerable<int>? pageIndexes, string folderPath, string documentName, bool saveAllPages, ResolutionMode mode = ResolutionMode.Default, double value = 0, OutputImageFormat format = OutputImageFormat.Png, bool preserveTransparency = true, int jpegQuality = JpegQuality.Default, IProgress<SaveProgressReport>? progress = null, CancellationToken cancellationToken = default)
         {
             if (format == OutputImageFormat.Jpeg && !JpegQuality.IsValid(jpegQuality))
             {
@@ -153,6 +153,8 @@ namespace PdfConverter.Services
             {
                 throw new ArgumentException("保存先フォルダーのパスが指定されていません。", nameof(folderPath));
             }
+
+            ArgumentException.ThrowIfNullOrWhiteSpace(documentName);
 
             (PdfiumDocument firstDocument, Func<PdfiumDocument> openDocument, long fileSize) = await _documentProvider.OpenOwnedAsync(filePath, cancellationToken).ConfigureAwait(false);
 
@@ -212,7 +214,7 @@ namespace PdfConverter.Services
                                     {
                                         workerToken.ThrowIfCancellationRequested();
 
-                                        SavePageToFile(document, pageIndex, renderScaleByPage[pageIndex], pageCount, stagingDirectory, format, preserveTransparency, jpegQuality);
+                                        SavePageToFile(document, pageIndex, renderScaleByPage[pageIndex], pageCount, stagingDirectory, documentName, format, preserveTransparency, jpegQuality);
 
                                         // 件数の加算から通知までを同じロックで行い、並列ワーカー間で進捗が逆戻りしないようにする
                                         lock (progressLock)
@@ -237,7 +239,7 @@ namespace PdfConverter.Services
                 // 全ページの書き出し後に要求されたキャンセルでも、保存先へ反映せずに中断する
                 cancellationToken.ThrowIfCancellationRequested();
 
-                committer.Commit(pagesToSave.Select(pageIndex => PageImageFileNameHelper.GetFileName(pageIndex, pageCount, format)));
+                committer.Commit(pagesToSave.Select(pageIndex => PageImageFileNameHelper.GetFileName(documentName, pageIndex, pageCount, format)));
 
                 if (progress != null)
                 {
@@ -400,14 +402,15 @@ namespace PdfConverter.Services
         /// <param name="renderScale">描画倍率</param>
         /// <param name="pageCount">PDF の総ページ数 (ファイル名のゼロ埋め桁数に使用)</param>
         /// <param name="folderPath">保存先フォルダーのパス</param>
+        /// <param name="documentName">出力ファイル名に使う文書名</param>
         /// <param name="format">出力画像形式</param>
         /// <param name="preserveTransparency"><c>true</c> の場合は透明度を保持する</param>
         /// <param name="jpegQuality">JPEG 品質 (1〜100。JPEG 以外の形式では無視する)</param>
-        private static void SavePageToFile(PdfiumDocument document, int pageIndex, double renderScale, int pageCount, string folderPath, OutputImageFormat format, bool preserveTransparency, int jpegQuality)
+        private static void SavePageToFile(PdfiumDocument document, int pageIndex, double renderScale, int pageCount, string folderPath, string documentName, OutputImageFormat format, bool preserveTransparency, int jpegQuality)
         {
             bool effectivePreserveTransparency = IsTransparencyPreserved(format, preserveTransparency);
             BitmapSource processed = document.RenderPage(pageIndex, renderScale, opaqueWhiteBackground: !effectivePreserveTransparency);
-            string outputPath = Path.Combine(folderPath, PageImageFileNameHelper.GetFileName(pageIndex, pageCount, format));
+            string outputPath = Path.Combine(folderPath, PageImageFileNameHelper.GetFileName(documentName, pageIndex, pageCount, format));
             ImageBitmapHelper.SaveToFile(processed, outputPath, format, jpegQuality);
         }
     }

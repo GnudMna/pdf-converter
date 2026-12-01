@@ -36,6 +36,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
                 It.IsAny<string>(),
                 It.IsAny<IEnumerable<int>>(),
                 It.IsAny<string>(),
+                It.IsAny<string>(),
                 It.IsAny<bool>(),
                 It.IsAny<ResolutionMode>(),
                 It.IsAny<double>(),
@@ -93,6 +94,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
                 It.IsAny<string>(),
                 It.IsAny<IEnumerable<int>>(),
                 It.IsAny<string>(),
+                It.IsAny<string>(),
                 It.IsAny<bool>(),
                 It.IsAny<ResolutionMode>(),
                 It.IsAny<double>(),
@@ -135,7 +137,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
         {
             var coordinator = CreateCoordinator(out var pdf, out var dialog);
             string folder = CreateTempDirectory();
-            File.WriteAllText(Path.Combine(folder, "page_1.png"), "existing");
+            File.WriteAllText(Path.Combine(folder, "sample_page_001.png"), "existing");
             var host = new TestMainViewModelHost
             {
                 FilePath = "C:\\sample.pdf",
@@ -155,6 +157,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
                 It.IsAny<string>(),
                 It.IsAny<IEnumerable<int>>(),
                 It.IsAny<string>(),
+                It.IsAny<string>(),
                 It.IsAny<bool>(),
                 It.IsAny<ResolutionMode>(),
                 It.IsAny<double>(),
@@ -167,26 +170,26 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
         }
 
         /// <summary>
-        /// 保存の直前の再変換でページ数の桁数が変わった場合、保存対象の PDF のページ数でファイル名を求めて上書き確認することを検証する
+        /// 保存の直前の再変換でページ数の桁数が 3 桁を超えた場合、保存対象の PDF のページ数でファイル名を求めて上書き確認することを検証する
         /// </summary>
         [Fact]
         public async Task SaveAsync_PageCountChangedByReconversion_ConfirmsOverwriteWithRefreshedPageCount()
         {
             var coordinator = CreateCoordinator(out var pdf, out var dialog);
             string folder = CreateTempDirectory();
-            File.WriteAllText(Path.Combine(folder, "page_01.png"), "existing");
+            File.WriteAllText(Path.Combine(folder, "sample_page_0001.png"), "existing");
             var host = new TestMainViewModelHost
             {
                 FilePath = "C:\\sample.pdf",
-                PageCount = 9,
+                PageCount = 999,
                 IsAllPagesSelected = true,
                 ResolutionValue = "1080",
                 OutputImageFormat = OutputImageFormat.Png,
             };
-            pdf.Setup(p => p.GetPdfPageCountAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(10);
+            pdf.Setup(p => p.GetPdfPageCountAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(1000);
             dialog.Setup(d => d.ShowFolderBrowserDialog()).Returns(folder);
             dialog.Setup(d => d.ShowYesNo(
-                    It.Is<string>(m => m.Contains("page_01.png")),
+                    It.Is<string>(m => m.Contains("sample_page_0001.png")),
                     It.IsAny<string>(),
                     DialogIcon.Warning,
                     It.IsAny<string>(),
@@ -196,7 +199,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
             await coordinator.SaveAsync(host);
 
             dialog.Verify(d => d.ShowYesNo(
-                It.Is<string>(m => m.Contains("page_01.png")),
+                It.Is<string>(m => m.Contains("sample_page_0001.png")),
                 It.IsAny<string>(),
                 DialogIcon.Warning,
                 It.IsAny<string>(),
@@ -204,6 +207,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
             pdf.Verify(p => p.SavePdfPagesToImagesAsync(
                 It.IsAny<string>(),
                 It.IsAny<IEnumerable<int>>(),
+                It.IsAny<string>(),
                 It.IsAny<string>(),
                 It.IsAny<bool>(),
                 It.IsAny<ResolutionMode>(),
@@ -241,6 +245,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
                 It.IsAny<string>(),
                 It.Is<IEnumerable<int>>(indexes => indexes != null && indexes.Single() == 2),
                 folder,
+                It.IsAny<string>(),
                 false,
                 It.IsAny<ResolutionMode>(),
                 It.IsAny<double>(),
@@ -272,6 +277,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
             pdf.Setup(p => p.SavePdfPagesToImagesAsync(
                     It.IsAny<string>(),
                     It.IsAny<IEnumerable<int>>(),
+                    It.IsAny<string>(),
                     It.IsAny<string>(),
                     It.IsAny<bool>(),
                     It.IsAny<ResolutionMode>(),
@@ -313,6 +319,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
                     host.FilePath,
                     It.IsAny<IEnumerable<int>>(),
                     folder,
+                    "sample",
                     false,
                     host.ResolutionMode,
                     1080,
@@ -328,6 +335,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
             Assert.Equal(100, host.ProgressValue);
             Assert.Contains("完了", host.StatusMessage);
             Assert.Equal(StatusKind.Success, host.StatusKind);
+            pdf.VerifyAll();
             Directory.Delete(folder, recursive: true);
         }
 
@@ -366,6 +374,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
                 It.IsAny<string>(),
                 It.IsAny<IEnumerable<int>>(),
                 folder,
+                It.IsAny<string>(),
                 true,
                 ResolutionMode.Dpi,
                 300,
@@ -504,6 +513,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
             pdf.Setup(p => p.SavePdfPagesToImagesAsync(
                     It.IsAny<string>(),
                     It.IsAny<IEnumerable<int>>(),
+                    It.IsAny<string>(),
                     It.IsAny<string>(),
                     It.IsAny<bool>(),
                     It.IsAny<ResolutionMode>(),
