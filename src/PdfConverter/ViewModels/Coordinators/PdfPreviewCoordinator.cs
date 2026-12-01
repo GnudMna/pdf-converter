@@ -348,9 +348,9 @@ namespace PdfConverter.ViewModels.Coordinators
             }
             catch (Exception ex)
             {
+                ApplicationLogger.Error("Preview", "Failed to render output resolution image", ex);
                 if (_operations.IsCurrent(operationGeneration))
                 {
-                    ApplicationLogger.Error("Preview", "Failed to render output resolution image", ex);
                     host.SetStatus($"出力解像度の画像の生成に失敗しました: {ExceptionFormattingHelper.GetUserMessage(ex)}", StatusKind.Error);
                 }
 
@@ -412,13 +412,13 @@ namespace PdfConverter.ViewModels.Coordinators
                 }
                 catch (Exception ex)
                 {
+                    ApplicationLogger.Error("Preview", "Failed to load document", ex);
                     if (!_operations.IsCurrent(operationGeneration))
                     {
                         return;
                     }
 
                     PreviewDocumentLoader.ClearLoadedDocument(host);
-                    ApplicationLogger.Error("Preview", "Failed to load document", ex);
                     host.SetStatus($"PDF の読み込みに失敗しました: {ExceptionFormattingHelper.GetUserMessage(ex)}", StatusKind.Error);
                     return;
                 }
@@ -579,6 +579,7 @@ namespace PdfConverter.ViewModels.Coordinators
             }
             catch (Exception ex)
             {
+                ApplicationLogger.Error("Preview", "Failed to render preview", ex);
                 if (!_operations.IsCurrent(operationGeneration))
                 {
                     return;
@@ -592,8 +593,6 @@ namespace PdfConverter.ViewModels.Coordinators
                 {
                     host.SetStatus($"プレビューの生成中にエラーが発生しました: {ExceptionFormattingHelper.GetUserMessage(ex)}", StatusKind.Error);
                 }
-
-                ApplicationLogger.Error("Preview", "Failed to render preview", ex);
             }
             finally
             {

@@ -112,13 +112,13 @@ namespace PdfConverter.ViewModels.Coordinators
             }
             catch (Exception ex)
             {
+                ApplicationLogger.Error("Preview", isWordDocument ? "Word to PDF conversion failed" : "Failed to open PDF", ex);
                 if (!_operations.IsCurrent(operationGeneration))
                 {
                     return null;
                 }
 
                 ClearLoadedDocument(host);
-                ApplicationLogger.Error("Preview", isWordDocument ? "Word to PDF conversion failed" : "Failed to open PDF", ex);
                 host.SetStatus(
                     isWordDocument
                         ? $"Word から PDF への変換に失敗しました: {ExceptionFormattingHelper.GetUserMessage(ex)}"
