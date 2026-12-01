@@ -96,7 +96,7 @@ namespace PdfConverter.Infrastructure
         /// <returns>ヘルプテキスト</returns>
         public static string GetHelpText()
         {
-            return @"PDF Converter — バッチ / ヘッドレスモード
+            return @"PDF Converter - バッチ / ヘッドレスモード
 
 使い方:
   ""PDF Converter.exe"" --output <フォルダー> [オプション] <ファイル> [<ファイル> ...]
@@ -118,7 +118,7 @@ namespace PdfConverter.Infrastructure
                             コマンドラインは他のプロセスから見えるため、下の方式を推奨
   --password-file <path>    パスワードをファイルから読み取る (UTF-8。末尾の改行は除く)
   --password-env <変数名>   パスワードを環境変数から読み取る
-  --password-stdin          パスワードを標準入力の 1 行目から読み取る (パイプやリダイレクトで渡す)
+  --password-stdin          パスワードを標準入力の 1 行目から読み取る (UTF-8。パイプやリダイレクトで渡す)
                             パスワード指定は --password / --password-file / --password-env / --password-stdin のうち 1 つだけ
   --overwrite               既存ファイルを確認せず上書き
   --export-pdf              Word を PDF として保存 (画像変換は行わない)
