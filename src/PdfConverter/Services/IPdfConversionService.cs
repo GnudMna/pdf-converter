@@ -77,6 +77,7 @@ namespace PdfConverter.Services
         /// <param name="filePath">PDF ファイルの絶対パス</param>
         /// <param name="pageIndexes">保存対象のページインデックス一覧 (0 始まり)<br/><paramref name="saveAllPages"/> が <c>true</c> の場合は無視される</param>
         /// <param name="folderPath">保存先フォルダーの絶対パス</param>
+        /// <param name="documentName">出力ファイル名の先頭に付ける文書名 (<see cref="PageImageFileNameHelper.GetDocumentName"/> の結果)</param>
         /// <param name="saveAllPages"><c>true</c> の場合は全ページを保存する</param>
         /// <param name="mode">解像度の指定方法</param>
         /// <param name="value"><paramref name="mode"/> に対応する数値 (幅・高さ・DPI)</param>
@@ -88,6 +89,6 @@ namespace PdfConverter.Services
         /// <returns>非同期操作の完了を表すタスク</returns>
         /// <exception cref="OperationCanceledException">キャンセル要求が発生した場合</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="format"/> が JPEG で <paramref name="jpegQuality"/> が範囲外の場合</exception>
-        Task SavePdfPagesToImagesAsync(string filePath, IEnumerable<int>? pageIndexes, string folderPath, bool saveAllPages, ResolutionMode mode = ResolutionMode.Default, double value = 0, OutputImageFormat format = OutputImageFormat.Png, bool preserveTransparency = true, int jpegQuality = JpegQuality.Default, IProgress<SaveProgressReport>? progress = null, CancellationToken cancellationToken = default);
+        Task SavePdfPagesToImagesAsync(string filePath, IEnumerable<int>? pageIndexes, string folderPath, string documentName, bool saveAllPages, ResolutionMode mode = ResolutionMode.Default, double value = 0, OutputImageFormat format = OutputImageFormat.Png, bool preserveTransparency = true, int jpegQuality = JpegQuality.Default, IProgress<SaveProgressReport>? progress = null, CancellationToken cancellationToken = default);
     }
 }

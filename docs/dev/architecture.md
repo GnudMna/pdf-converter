@@ -20,17 +20,17 @@ View (XAML)  ──バインディング・コマンド──▶  MainViewModel
 
 ## 起動の流れ
 
-エントリーポイントは `App.OnStartup` (`App.xaml.cs`)。
+エントリーポイントは `App.OnStartup` (`App.xaml.cs`)。`App` は共通の初期化と起動経路の振り分けを持ち、バッチ変換と GUI の処理は `Infrastructure/Startup/` の `BatchStartup` / `GuiStartup` に置く (ポータブル版の更新は `PortableUpdateCommand`)。
 
 1. `GlobalExceptionHandler.Register` で未処理例外の捕捉を始める
 2. `UserSettingsInitializer.Initialize` でユーザー設定を読み込む。`user.config` が壊れていれば削除して既定値に戻し、バージョンアップ後の初回起動なら前の版の設定を引き継ぐ
 3. `PdfConverterTempDirectory.CleanupStaleEntries` で、24 時間より古い他インスタンスの一時ファイルを削除する
 4. `BatchCliParser.TryParse` で起動引数を調べる。`-` で始まる引数や `/?` が 1 つでもあればバッチ変換として扱う
-   - **バッチ変換:** `ServiceConfigurator.Configure` で DI コンテナを組み、`BatchCancellationScope` (Ctrl+C をキャンセルに変換) の下で `IBatchExportService.RunAsync` を同期的に待つ。終了時は Word の後片付けを待ち、一時ファイルを削除して、終了コードを付けて `Shutdown` する
-   - **GUI:** `ThemeManager.Initialize` でテーマを適用し、DI コンテナから `MainWindow` を取得して表示する。ファイルパスの引数があれば、`ApplicationStartupHelper.TryGetInitialDocumentPath` で最初に開けるパスを選んで読み込む
-5. 終了時 (`App.OnExit`) は DI コンテナを破棄し、このインスタンスの一時ディレクトリを削除する
+   - **バッチ変換:** `BatchStartup` が `ServiceConfigurator.Configure` で DI コンテナを組み、`BatchCancellationScope` (Ctrl+C をキャンセルに変換) の下で `IBatchExportService.RunAsync` を同期的に待つ。終了時は Word・LibreOffice の後片付けを待ち、一時ファイルを削除して終了コードを返し、`App` がそのコードで `Shutdown` する
+   - **GUI:** `GuiStartup` が `ThemeManager.Initialize` でテーマを適用し、DI コンテナから `MainWindow` を取得して表示する。ファイルパスの引数があれば、`ApplicationStartupHelper.TryGetInitialDocumentPath` で最初に開けるパスを選んで読み込む
+5. 終了時 (`App.OnExit`) は `GuiStartup.Exit` が裏で続く処理を待ってから DI コンテナを破棄し、続けてこのインスタンスの一時ディレクトリを削除する。処理中にウィンドウを閉じると、キャンセルを要求した直後に終了へ進むためである。待機は `PendingOperationCleanup` が `IPendingOperationWaiter` を上限時間まで順に待つ。対象は保存 (`PendingSaveTracker`。保存先のステージングディレクトリや一時ファイルを残さない) と、Word・LibreOffice の後片付けである。UI スレッドを塞いで待つため、対象の処理は UI スレッドへ戻らずに完了する必要がある
 
-本体は GUI サブシステムの実行ファイルのため、バッチ変換の出力は `BatchConsoleHelper` が親プロセスのコンソールへ接続して書き込む。
+本体は GUI サブシステムの実行ファイルのため、バッチ変換の出力は `BatchConsoleHelper` が親プロセスのコンソールへ接続して書き込む。文字コードは、リダイレクト・パイプの場合も接続先コンソールの出力コードページに合わせる (受け取り側の cmd や PowerShell が同じコードページで解釈するため)。`pdfconv.exe` はバイト列を変換せずに中継する。
 cmd や PowerShell は GUI アプリの終了を待たず、標準入出力のリダイレクトも引き継がれないため、コンソールからの実行用に `src/PdfConverter.Console/` の `pdfconv.exe` を本体と同じフォルダーへ同梱する。本体を `ProjectReference` で参照して publish 出力へ含める (.NET ランタイムは本体と共有する)。標準入出力を 3 本とも中継し、本体の終了を待って終了コードを返す。Ctrl+C は本体が片付けを終えるまで待つため、`pdfconv.exe` 側では無視する。
 
 ## 依存関係の構成 (DI)
@@ -75,6 +75,8 @@ cmd や PowerShell は GUI アプリの終了を待たず、標準入出力の�
 | `PdfPreviewCoordinator` | ファイルの読み込み (Word は PDF へ変換)・パスワードの入力要求・ページ数の取得・プレビューの描画・ページ移動 |
 | `PdfSaveCoordinator` | 保存ページの決定・上書き確認・画像の一括保存・PDF として保存 |
 
+`PdfPreviewCoordinator` は操作の順序と画面への反映だけを持ち、部品を次のクラスに分ける。古い操作の結果を画面に反映しないための世代番号は `PreviewOperationTracker`、ドキュメントの読み込み・パスワードの入力要求・ページ数の取得は `PreviewDocumentLoader`、ページ番号の検証は `PreviewPageNumberResolver`、表示領域に応じたプレビューの描画サイズは `PreviewViewportSizing` が担う。
+
 Coordinator は `MainViewModel` を直接参照せず、必要な状態だけを持つホストインターフェース (`IPreviewCoordinatorHost` / `ISaveCoordinatorHost`。まとめたものが `IMainViewModelHost`) を受け取る。実装は `MainViewModelCoordinatorHost` が `MainViewModel` へ委譲する。キャンセル・進捗・ステータスの制御は `ICoordinatorSession` で行う。
 
 この分離により、Coordinator はテスト用のホスト (`Tests/Helpers/TestMainViewModelHost`) で単体テストできる。
@@ -84,6 +86,7 @@ Coordinator は `MainViewModel` を直接参照せず、必要な状態だけを
 ### PDF の描画 (`PdfConversionService` / `PdfiumDocument`)
 
 - `PdfiumDocument` は PDFiumCore の薄いラッパー。PDFium はスレッドセーフでないため、呼び出しはすべてグローバルロックで直列化する
+- `PdfConversionService` は描画と保存の流れだけを持ち、文書の読み込み・キャッシュ・パスワードは `PdfDocumentProvider`、描画倍率の計算は `PdfRenderScale`、保存先への一括反映と巻き戻しは `StagedFileCommitter` に分ける。`StagedFileCommitter` はファイル操作だけで完結するため、PDFium を使わずにテストできる
 - 1 ページあたりの描画画素数は x64 で 3 億、x86 で 1 億までに制限する。超える場合は描画せずに失敗させる (保存では書き出しを始める前に中断する)
 - 64 MB 以下の PDF はファイル全体をメモリにキャッシュする。それより大きい PDF は、PDFium が要求した範囲だけをファイルから読む
 - プレビューとページ数の取得では、直近に開いた文書を開いたまま再利用する
@@ -107,7 +110,7 @@ Coordinator は `MainViewModel` を直接参照せず、必要な状態だけを
 
 `BatchCliParser` が解析した `BatchCliOptions` に従い、ファイルごとに PDF の取得 (Word は変換)・画像の保存または PDF の保存を行う。終了コードは `BatchCliParser` の定数 (`0` 成功 / `1` 変換エラー / `2` 引数エラー) を返す。オプションと終了コードの仕様は利用者向けの [コマンドライン](../user/cli.md) を正とする。
 
-パスワードは `--password` のほか、`--password-file`・`--password-env`・`--password-stdin` で渡せる。解析 (`BatchCliParser`) は指定先を `BatchCliOptions` に記録するだけで、読み取りは `App.TryRunBatchMode` が `BatchPasswordResolver` で行う。読み取れなければ変換を始めずに引数エラー (終了コード `2`) とする。
+パスワードは `--password` のほか、`--password-file`・`--password-env`・`--password-stdin` で渡せる。解析 (`BatchCliParser`) は指定先を `BatchCliOptions` に記録するだけで、読み取りは `BatchStartup` が `BatchPasswordResolver` で行う。読み取れなければ変換を始めずに引数エラー (終了コード `2`) とする。
 
 呼び出し元は UI スレッドで完了を同期的に待つため、処理全体を `Task.Run` でスレッドプールに載せてデッドロックを避けている。
 

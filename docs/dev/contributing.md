@@ -74,7 +74,7 @@ git branch -m <prefix>/<kebab-case>
 
 - 作成前に `./scripts/build/test.ps1 -NoPause` を通す。CI がないため、このローカルの品質チェックが唯一の検査である。通せなかった項目は本文に書く
 - 向き先は `develop`。リリースのときだけ [ブランチの流れ](#ブランチの流れ) の向きに従う
-- タイトルはコミットメッセージと同じ `<Type>: <日本語の要約>` にする。`develop` への Squash で、タイトルとその参照番号がコミットの件名、本文がコミットの本文になる (`.gitea/default_merge_message/SQUASH_TEMPLATE.md`)
+- タイトルはコミットメッセージと同じ `<Type>: <日本語の要約>` にする。`develop` への Squash で、タイトルとその参照番号がコミットの件名、本文がコミットの本文になる。テンプレート (`.gitea/default_merge_message/SQUASH_TEMPLATE.md`) は件名だけを定める。本文は Gitea が Pull Request の本文と `Co-authored-by:` から組み立てるため、テンプレートに `${PullRequestDescription}` を入れると本文が二重になる
 - 本文は [テンプレート](../../.github/PULL_REQUEST_TEMPLATE.md) に沿って書く。項目は次のとおり
 
 | 項目 | 内容 |
@@ -82,7 +82,7 @@ git branch -m <prefix>/<kebab-case>
 | 概要 | 何を変えたか。不具合修正なら症状と原因 |
 | 変更内容 | 具体的な変えた内容 |
 | 動作確認 | 実行した品質チェックと手動確認の内容 |
-| 備考 | 備考 |
+| 備考 | レビューで見てほしい点・未対応の事項・通せなかった品質チェックとその理由など |
 
 - 本文がそのままコミットの本文になるため、Squash 後も履歴として読める内容にする
 

@@ -70,7 +70,7 @@ namespace PdfConverter.Views
 
         /// <summary>
         /// 処理中にウィンドウを閉じようとしたとき、確認のうえ処理をキャンセルして終了する<br/>
-        /// 終了後の Word・LibreOffice の後片付けは <see cref="App.OnExit"/> が待つ
+        /// キャンセル後に裏で続く保存と Word・LibreOffice の後片付けは <see cref="App.OnExit"/> が待つ
         /// </summary>
         /// <param name="sender">イベントの送信元</param>
         /// <param name="e">イベントの引数</param>

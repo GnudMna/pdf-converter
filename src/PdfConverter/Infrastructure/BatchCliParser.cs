@@ -96,7 +96,7 @@ namespace PdfConverter.Infrastructure
         /// <returns>ヘルプテキスト</returns>
         public static string GetHelpText()
         {
-            return @"PDF Converter — バッチ / ヘッドレスモード
+            return @"PDF Converter - バッチ / ヘッドレスモード
 
 使い方:
   ""PDF Converter.exe"" --output <フォルダー> [オプション] <ファイル> [<ファイル> ...]
@@ -118,7 +118,7 @@ namespace PdfConverter.Infrastructure
                             コマンドラインは他のプロセスから見えるため、下の方式を推奨
   --password-file <path>    パスワードをファイルから読み取る (UTF-8。末尾の改行は除く)
   --password-env <変数名>   パスワードを環境変数から読み取る
-  --password-stdin          パスワードを標準入力の 1 行目から読み取る (パイプやリダイレクトで渡す)
+  --password-stdin          パスワードを標準入力の 1 行目から読み取る (UTF-8。パイプやリダイレクトで渡す)
                             パスワード指定は --password / --password-file / --password-env / --password-stdin のうち 1 つだけ
   --overwrite               既存ファイルを確認せず上書き
   --export-pdf              Word を PDF として保存 (画像変換は行わない)
@@ -136,10 +136,10 @@ cmd や PowerShell から実行して終了を待ち、終了コードを受け�
 pdfconv.exe はオプションをそのまま本体へ渡し、標準入出力も中継します (--password-stdin も使えます)。
 
 複数ファイルを同じ出力フォルダーへ保存する場合、各ファイルは
-<出力フォルダー>\<ファイル名>\page_1.png のようにサブフォルダーへ出力されます。
+<出力フォルダー>\<ファイル名>\<ファイル名>_page_001.png のようにサブフォルダーへ出力されます。
 別フォルダーの同名ファイルなど、出力先が重なる場合は 2 件目以降に _2、_3 を付けます (例: x、x_2)。
-入力が 1 件のみの場合は <出力フォルダー>\page_1.png 形式です。
-ページ番号は総ページ数の桁数までゼロ埋めされます (例: 12 ページなら page_01.png)。
+入力が 1 件のみの場合は <出力フォルダー>\<ファイル名>_page_001.png 形式です。
+ページ番号は 3 桁 (1000 ページ以上は総ページ数の桁数) までゼロ埋めされます。
 
 GUI モードでは従来どおり、引数にファイルパスを指定するだけで起動できます。";
         }

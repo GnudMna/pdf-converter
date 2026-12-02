@@ -14,21 +14,17 @@ namespace PdfConverter.ViewModels.Coordinators
     /// PDF 読み込み・プレビュー生成・ページナビゲーションを担当する
     /// </summary>
     /// <remarks>
-    /// プレビューは出力解像度を上限に、プレビュー画像を表示する領域のサイズへ縮小して描画する
+    /// プレビューは出力解像度を上限に、プレビュー画像を表示する領域のサイズへ縮小して描画する<br/>
+    /// 操作の世代管理は <see cref="PreviewOperationTracker"/>、ドキュメントの読み込みとページ数の取得は <see cref="PreviewDocumentLoader"/>、
+    /// ページ番号の検証は <see cref="PreviewPageNumberResolver"/>、表示領域に応じた描画サイズは <see cref="PreviewViewportSizing"/> に委ねる
     /// </remarks>
     internal sealed class PdfPreviewCoordinator : IPdfPreviewCoordinator
     {
         /********************************************************************************/
         /*                                     定数                                     */
         /********************************************************************************/
-        /// <summary>表示領域のサイズが未確定の場合に使うプレビュー画像の最大幅・高さ (px)</summary>
-        internal const int FallbackPreviewMaxPixelSize = 2048;
-
         /// <summary>表示領域の拡大が落ち着いてからプレビューを描画し直すまでの待機時間 (ミリ秒)</summary>
         internal const int ViewportRefreshDelayMilliseconds = 300;
-
-        /// <summary>表示領域の拡大でプレビューを描画し直す、表示中の画像に対する拡大率の下限</summary>
-        private const double ViewportRefreshGrowthThreshold = 1.05;
 
 
         /********************************************************************************/
@@ -37,17 +33,11 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <summary>PDF 変換サービス</summary>
         private readonly IPdfConversionService _pdfService;
 
-        /// <summary>入力ドキュメントから PDF ソースを提供するサービス</summary>
-        private readonly IDocumentPdfSourceService _documentPdfSourceService;
+        /// <summary>プレビュー操作の世代番号と実行中のプレビュータスク</summary>
+        private readonly PreviewOperationTracker _operations = new PreviewOperationTracker();
 
-        /// <summary>プレビュータスクの排他制御用オブジェクト</summary>
-        private readonly object _previewTaskLock = new object();
-
-        /// <summary>プレビュー操作世代番号</summary>
-        private long _previewOperationGeneration;
-
-        /// <summary>読み込み中のプレビュー操作世代番号 (読み込み中でない場合は 0)</summary>
-        private long _loadingOperationGeneration;
+        /// <summary>入力ドキュメントの読み込みとページ数の取得</summary>
+        private readonly PreviewDocumentLoader _documentLoader;
 
         /// <summary>読み込み中にプレビューの再生成が要求されたかどうか</summary>
         private bool _isRefreshRequestedDuringLoad;
@@ -57,9 +47,6 @@ namespace PdfConverter.ViewModels.Coordinators
 
         /// <summary>保存・出力解像度の画像の生成中にプレビューの再生成が要求されたかどうか</summary>
         private bool _isRefreshRequestedDuringExclusiveOperation;
-
-        /// <summary>アクティブなプレビュータスク</summary>
-        private Task _activePreviewTask = Task.CompletedTask;
 
         /// <summary>アクティブなプレビュー UI フィードバック</summary>
         private PreviewUiFeedback? _activePreviewUiFeedback;
@@ -84,7 +71,7 @@ namespace PdfConverter.ViewModels.Coordinators
             IDocumentPdfSourceService documentPdfSourceService)
         {
             _pdfService = pdfService;
-            _documentPdfSourceService = documentPdfSourceService;
+            _documentLoader = new PreviewDocumentLoader(pdfService, documentPdfSourceService, _operations);
         }
 
 
@@ -113,10 +100,7 @@ namespace PdfConverter.ViewModels.Coordinators
                 DocumentFileHelper.ResolveSupportedDocumentPath(host.FilePath, out string? normalizedPath);
             if (pathError != SupportedDocumentPathError.None)
             {
-                host.PageCount = 0;
-                host.DisplayedPageNumber = 0;
-                host.PreviewImage = null;
-                host.LoadedFilePath = null;
+                PreviewDocumentLoader.ClearLoadedDocument(host);
                 StatusKind statusKind = pathError == SupportedDocumentPathError.UnsupportedExtension
                     ? StatusKind.Warning
                     : StatusKind.Error;
@@ -134,7 +118,7 @@ namespace PdfConverter.ViewModels.Coordinators
             if (!string.IsNullOrEmpty(host.LoadedFilePath)
                 && !string.Equals(host.FilePath, host.LoadedFilePath, StringComparison.OrdinalIgnoreCase))
             {
-                _documentPdfSourceService.Invalidate(host.LoadedFilePath);
+                _documentLoader.InvalidateSource(host.LoadedFilePath);
             }
 
             host.LoadedFilePath = host.FilePath;
@@ -145,10 +129,10 @@ namespace PdfConverter.ViewModels.Coordinators
             // 前のファイルのページ数を残すと、読み込み中の操作がそれを根拠に読み込みを取り消してしまう
             host.PageCount = 0;
             host.DisplayedPageNumber = 0;
-            _loadingOperationGeneration = operationGeneration;
+            _operations.MarkLoading(operationGeneration);
             _isRefreshRequestedDuringLoad = false;
             _isRefreshRequestedDuringExclusiveOperation = false;
-            TrackPreviewTask(LoadPageCountAndConvertAsync(host, operationGeneration));
+            _operations.Track(LoadPageCountAndConvertAsync(host, operationGeneration));
         }
 
         /// <summary>
@@ -173,7 +157,7 @@ namespace PdfConverter.ViewModels.Coordinators
                 return Task.CompletedTask;
             }
 
-            if (IsLoadInProgress())
+            if (_operations.IsLoadInProgress)
             {
                 _isRefreshRequestedDuringLoad = true;
                 return Task.CompletedTask;
@@ -195,7 +179,7 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <param name="host">メインビューモデル</param>
         public void RequestRefreshIfLoaded(IPreviewCoordinatorHost host)
         {
-            TrackPreviewTask(RefreshIfLoadedAsync(host));
+            _operations.Track(RefreshIfLoadedAsync(host));
         }
 
         /// <inheritdoc/>
@@ -277,7 +261,7 @@ namespace PdfConverter.ViewModels.Coordinators
             }
 
             long viewportChangeGeneration = Interlocked.Increment(ref _viewportChangeGeneration);
-            TrackPreviewTask(RefreshAfterViewportSettlesAsync(host, viewportChangeGeneration));
+            _operations.Track(RefreshAfterViewportSettlesAsync(host, viewportChangeGeneration));
         }
 
         /// <summary>
@@ -292,7 +276,7 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <returns>出力解像度の画像。プレビューがない・キャンセル・失敗の場合は <c>null</c> (キャンセル・失敗時のステータスは設定済み)</returns>
         public async Task<BitmapSource?> GetOutputResolutionPreviewImageAsync(IPreviewCoordinatorHost host)
         {
-            await WaitForPendingPreviewAsync();
+            await _operations.WaitForPendingAsync();
 
             try
             {
@@ -311,33 +295,14 @@ namespace PdfConverter.ViewModels.Coordinators
         /*                             プライベートメソッド                             */
         /********************************************************************************/
         /// <summary>
-        /// 追跡中のプレビュータスクがすべて完了するまで待つ (失敗は <see cref="TrackPreviewTask"/> が報告する)
+        /// 新しいプレビュー操作を開始し、進行中の操作をキャンセルする
         /// </summary>
-        /// <returns>非同期操作のタスク</returns>
-        private async Task WaitForPendingPreviewAsync()
+        /// <param name="host">メインビューモデル</param>
+        /// <returns>今回の操作世代番号</returns>
+        private long BeginPreviewOperation(IPreviewCoordinatorHost host)
         {
-            while (true)
-            {
-                Task pendingTask;
-                lock (_previewTaskLock)
-                {
-                    pendingTask = _activePreviewTask;
-                }
-
-                if (pendingTask.IsCompleted)
-                {
-                    return;
-                }
-
-                try
-                {
-                    await pendingTask;
-                }
-                catch (Exception)
-                {
-                    // 例外は TrackPreviewTask の継続で報告済み
-                }
-            }
+            host.PrepareCancellation();
+            return _operations.Begin();
         }
 
         /// <summary>
@@ -349,10 +314,7 @@ namespace PdfConverter.ViewModels.Coordinators
         {
             BitmapSource? displayedImage = host.PreviewImage;
             PreviewRenderState? lastPreview = _lastPreview;
-            if (displayedImage == null
-                || lastPreview == null
-                || !ReferenceEquals(displayedImage, lastPreview.Preview.Image)
-                || !lastPreview.Preview.IsDownscaled)
+            if (lastPreview == null || !lastPreview.IsDisplayedAndDownscaled(displayedImage))
             {
                 return displayedImage;
             }
@@ -373,11 +335,11 @@ namespace PdfConverter.ViewModels.Coordinators
                     cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
 
-                return IsCurrentPreviewOperation(operationGeneration) ? image : null;
+                return _operations.IsCurrent(operationGeneration) ? image : null;
             }
             catch (Exception ex) when (CancellationExceptionHelper.IsOrContainsCancellation(ex))
             {
-                if (IsCurrentPreviewOperation(operationGeneration))
+                if (_operations.IsCurrent(operationGeneration))
                 {
                     host.SetStatus("画像の生成をキャンセルしました。", StatusKind.Info);
                 }
@@ -386,9 +348,9 @@ namespace PdfConverter.ViewModels.Coordinators
             }
             catch (Exception ex)
             {
-                if (IsCurrentPreviewOperation(operationGeneration))
+                ApplicationLogger.Error("Preview", "Failed to render output resolution image", ex);
+                if (_operations.IsCurrent(operationGeneration))
                 {
-                    ApplicationLogger.Error("Preview", "Failed to render output resolution image", ex);
                     host.SetStatus($"出力解像度の画像の生成に失敗しました: {ExceptionFormattingHelper.GetUserMessage(ex)}", StatusKind.Error);
                 }
 
@@ -396,82 +358,11 @@ namespace PdfConverter.ViewModels.Coordinators
             }
             finally
             {
-                if (IsCurrentPreviewOperation(operationGeneration))
+                if (_operations.IsCurrent(operationGeneration))
                 {
                     host.IsBusy = false;
                     host.DisposeCancellation();
                 }
-            }
-        }
-
-        /// <summary>
-        /// 新しいプレビュー操作を開始し、進行中の操作をキャンセルする
-        /// </summary>
-        /// <param name="host">メインビューモデル</param>
-        /// <returns>今回の操作世代番号</returns>
-        private long BeginPreviewOperation(IPreviewCoordinatorHost host)
-        {
-            host.PrepareCancellation();
-            return Interlocked.Increment(ref _previewOperationGeneration);
-        }
-
-        /// <summary>
-        /// 指定世代のプレビュー操作が最新かどうかを判定する
-        /// </summary>
-        /// <param name="operationGeneration">操作開始時に取得した世代番号</param>
-        /// <returns>true: 最新の操作である / false: 最新の操作ではない</returns>
-        private bool IsCurrentPreviewOperation(long operationGeneration)
-        {
-            return operationGeneration == Volatile.Read(ref _previewOperationGeneration);
-        }
-
-        /// <summary>
-        /// 最新のプレビュー操作が読み込みかどうかを判定する
-        /// </summary>
-        /// <returns>true: 読み込み中である / false: 読み込み中ではない</returns>
-        private bool IsLoadInProgress()
-        {
-            return _loadingOperationGeneration != 0 && IsCurrentPreviewOperation(_loadingOperationGeneration);
-        }
-
-        /// <summary>
-        /// 追跡対象のプレビュータスクを登録し、未処理例外を観測する
-        /// </summary>
-        /// <param name="previewTask">プレビュー処理タスク</param>
-        private void TrackPreviewTask(Task previewTask)
-        {
-            if (previewTask == null)
-            {
-                return;
-            }
-
-            lock (_previewTaskLock)
-            {
-                _activePreviewTask = previewTask;
-            }
-
-            if (previewTask.IsCompleted)
-            {
-                ObservePreviewTaskFault(previewTask);
-                return;
-            }
-
-            previewTask.ContinueWith(
-                ObservePreviewTaskFault,
-                CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-        }
-
-        /// <summary>
-        /// プレビュータスクの未処理例外を観測する
-        /// </summary>
-        /// <param name="completedTask">完了したプレビュータスク</param>
-        private static void ObservePreviewTaskFault(Task completedTask)
-        {
-            if (completedTask.IsFaulted && completedTask.Exception != null)
-            {
-                GlobalExceptionHandler.Report(completedTask.Exception, "PreviewTask");
             }
         }
 
@@ -498,16 +389,16 @@ namespace PdfConverter.ViewModels.Coordinators
             {
                 try
                 {
-                    string? pdfPath = await ResolvePdfPathAsync(host, loadingPath, operationGeneration, cancellationToken);
+                    string? pdfPath = await _documentLoader.ResolvePdfPathAsync(host, loadingPath, operationGeneration, cancellationToken);
                     if (pdfPath == null)
                     {
                         return;
                     }
 
-                    int pageCount = await GetPageCountWithPasswordAsync(host, pdfPath, operationGeneration, cancellationToken);
+                    int pageCount = await _documentLoader.GetPageCountWithPasswordAsync(host, pdfPath, operationGeneration, cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    if (!IsCurrentPreviewOperation(operationGeneration))
+                    if (!_operations.IsCurrent(operationGeneration))
                     {
                         return;
                     }
@@ -521,16 +412,13 @@ namespace PdfConverter.ViewModels.Coordinators
                 }
                 catch (Exception ex)
                 {
-                    if (!IsCurrentPreviewOperation(operationGeneration))
+                    ApplicationLogger.Error("Preview", "Failed to load document", ex);
+                    if (!_operations.IsCurrent(operationGeneration))
                     {
                         return;
                     }
 
-                    host.PageCount = 0;
-                    host.DisplayedPageNumber = 0;
-                    host.PreviewImage = null;
-                    host.LoadedFilePath = null;
-                    ApplicationLogger.Error("Preview", "Failed to load document", ex);
+                    PreviewDocumentLoader.ClearLoadedDocument(host);
                     host.SetStatus($"PDF の読み込みに失敗しました: {ExceptionFormattingHelper.GetUserMessage(ex)}", StatusKind.Error);
                     return;
                 }
@@ -548,7 +436,7 @@ namespace PdfConverter.ViewModels.Coordinators
                 await ConvertAsync(host, operationGeneration, showFieldValidation: true, manageBusyState: false);
 
                 // 読み込み中に出力設定が変わった場合は、変更後の設定で描画し直す
-                if (_isRefreshRequestedDuringLoad && IsCurrentPreviewOperation(operationGeneration))
+                if (_isRefreshRequestedDuringLoad && _operations.IsCurrent(operationGeneration))
                 {
                     _isRefreshRequestedDuringLoad = false;
                     await ConvertAsync(host, operationGeneration, showFieldValidation: false, manageBusyState: false, useDisplayedPage: true);
@@ -556,52 +444,13 @@ namespace PdfConverter.ViewModels.Coordinators
             }
             finally
             {
-                if (_loadingOperationGeneration == operationGeneration)
-                {
-                    _loadingOperationGeneration = 0;
-                }
+                _operations.EndLoading(operationGeneration);
 
-                if (IsCurrentPreviewOperation(operationGeneration))
+                if (_operations.IsCurrent(operationGeneration))
                 {
                     host.IsBusy = false;
                     host.IsProgressBarVisible = false;
                     host.DisposeCancellation();
-                }
-            }
-        }
-
-        /// <summary>
-        /// PDF のページ数を取得する (パスワードが必要な場合は入力を求め、正しいパスワードが入力されるか、キャンセルされるまで繰り返す)
-        /// </summary>
-        /// <param name="host">メインビューモデル</param>
-        /// <param name="pdfPath">PDF ファイルの絶対パス</param>
-        /// <param name="operationGeneration">操作世代番号</param>
-        /// <param name="cancellationToken">処理をキャンセルするためのトークン</param>
-        /// <returns>PDF のページ数</returns>
-        /// <exception cref="PdfPasswordRequiredException">パスワードの入力がキャンセルされた場合、または新しい操作が始まっていた場合</exception>
-        private async Task<int> GetPageCountWithPasswordAsync(
-            IPreviewCoordinatorHost host,
-            string pdfPath,
-            long operationGeneration,
-            CancellationToken cancellationToken)
-        {
-            while (true)
-            {
-                try
-                {
-                    return await _pdfService.GetPdfPageCountAsync(pdfPath, cancellationToken);
-                }
-                catch (PdfPasswordRequiredException ex) when (IsCurrentPreviewOperation(operationGeneration))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    string? password = host.RequestPdfPassword(pdfPath, ex.WasPasswordProvided);
-                    if (password == null)
-                    {
-                        throw;
-                    }
-
-                    _pdfService.SetPdfPassword(pdfPath, password);
                 }
             }
         }
@@ -634,7 +483,7 @@ namespace PdfConverter.ViewModels.Coordinators
             if (manageBusyState)
             {
                 _activePreviewUiFeedback?.Abandon();
-                uiFeedback = new PreviewUiFeedback(host, () => IsCurrentPreviewOperation(operationGeneration));
+                uiFeedback = new PreviewUiFeedback(host, () => _operations.IsCurrent(operationGeneration));
                 _activePreviewUiFeedback = uiFeedback;
             }
             else
@@ -644,11 +493,10 @@ namespace PdfConverter.ViewModels.Coordinators
 
             try
             {
-                // 再描画は入力途中の値ではなく、描画に成功済みのページを対象にする
-                int pageNumber = useDisplayedPage ? host.DisplayedPageNumber : 0;
-                if (pageNumber < 1 && (!int.TryParse(host.PageNumber, out pageNumber) || pageNumber < 1))
+                PreviewPageNumberResolver.Result page = PreviewPageNumberResolver.Resolve(useDisplayedPage, host.DisplayedPageNumber, host.PageNumber, host.PageCount);
+                if (!page.IsValid)
                 {
-                    if (!IsCurrentPreviewOperation(operationGeneration))
+                    if (!_operations.IsCurrent(operationGeneration))
                     {
                         return;
                     }
@@ -657,29 +505,10 @@ namespace PdfConverter.ViewModels.Coordinators
 
                     if (showFieldValidation)
                     {
-                        host.PageNumberValidationMessage = "1 以上のページ番号を入力してください。";
+                        host.PageNumberValidationMessage = page.FieldMessage;
                     }
 
-                    host.SetStatus("有効なページ番号を入力してください。", StatusKind.Warning);
-                    return;
-                }
-
-                // ページ数が未確定 (0) の間は上限を判定できないため、検査しない
-                if (host.PageCount > 0 && pageNumber > host.PageCount)
-                {
-                    if (!IsCurrentPreviewOperation(operationGeneration))
-                    {
-                        return;
-                    }
-
-                    uiFeedback?.Abandon();
-
-                    if (showFieldValidation)
-                    {
-                        host.PageNumberValidationMessage = $"1 ～ {host.PageCount} のページ番号を入力してください。";
-                    }
-
-                    host.SetStatus("ページ番号が PDF のページ数の範囲外です。", StatusKind.Warning);
+                    host.SetStatus(page.StatusMessage!, StatusKind.Warning);
                     return;
                 }
 
@@ -691,22 +520,22 @@ namespace PdfConverter.ViewModels.Coordinators
                     return;
                 }
 
-                if (!IsCurrentPreviewOperation(operationGeneration))
+                if (!_operations.IsCurrent(operationGeneration))
                 {
                     return;
                 }
 
-                string? pdfPath = await ResolvePdfPathAsync(host, host.FilePath, operationGeneration, cancellationToken);
+                string? pdfPath = await _documentLoader.ResolvePdfPathAsync(host, host.FilePath, operationGeneration, cancellationToken);
                 if (pdfPath == null)
                 {
                     uiFeedback?.Abandon();
                     return;
                 }
 
-                int pageIndex = pageNumber - 1;
+                int pageIndex = page.PageNumber - 1;
                 ResolutionMode resolutionMode = host.ResolutionMode;
                 bool preserveTransparency = host.PreserveTransparency;
-                (int maxPixelWidth, int maxPixelHeight) = ResolvePreviewMaxPixelSize(host);
+                (int maxPixelWidth, int maxPixelHeight) = PreviewViewportSizing.ResolveMaxPixelSize(host.PreviewViewportPixelWidth, host.PreviewViewportPixelHeight);
                 PdfPagePreview preview = await _pdfService.RenderPdfPagePreviewAsync(
                     pdfPath,
                     pageIndex,
@@ -717,14 +546,14 @@ namespace PdfConverter.ViewModels.Coordinators
                     maxPixelHeight,
                     cancellationToken);
 
-                if (!IsCurrentPreviewOperation(operationGeneration))
+                if (!_operations.IsCurrent(operationGeneration))
                 {
                     return;
                 }
 
                 _lastPreview = new PreviewRenderState(pdfPath, pageIndex, resolutionMode, val, preserveTransparency, preview);
                 host.PreviewImage = preview.Image;
-                host.DisplayedPageNumber = pageNumber;
+                host.DisplayedPageNumber = page.PageNumber;
                 if (manageBusyState)
                 {
                     uiFeedback?.CompleteSuccess();
@@ -736,7 +565,7 @@ namespace PdfConverter.ViewModels.Coordinators
             }
             catch (Exception ex) when (CancellationExceptionHelper.IsOrContainsCancellation(ex))
             {
-                if (IsCurrentPreviewOperation(operationGeneration))
+                if (_operations.IsCurrent(operationGeneration))
                 {
                     if (manageBusyState)
                     {
@@ -750,7 +579,8 @@ namespace PdfConverter.ViewModels.Coordinators
             }
             catch (Exception ex)
             {
-                if (!IsCurrentPreviewOperation(operationGeneration))
+                ApplicationLogger.Error("Preview", "Failed to render preview", ex);
+                if (!_operations.IsCurrent(operationGeneration))
                 {
                     return;
                 }
@@ -763,8 +593,6 @@ namespace PdfConverter.ViewModels.Coordinators
                 {
                     host.SetStatus($"プレビューの生成中にエラーが発生しました: {ExceptionFormattingHelper.GetUserMessage(ex)}", StatusKind.Error);
                 }
-
-                ApplicationLogger.Error("Preview", "Failed to render preview", ex);
             }
             finally
             {
@@ -776,86 +604,12 @@ namespace PdfConverter.ViewModels.Coordinators
                         _activePreviewUiFeedback = null;
                     }
 
-                    if (IsCurrentPreviewOperation(operationGeneration))
+                    if (_operations.IsCurrent(operationGeneration))
                     {
                         host.DisposeCancellation();
                     }
                 }
             }
-        }
-
-        /// <summary>
-        /// 入力ドキュメントから PDF レンダリング用のパスを取得する
-        /// </summary>
-        /// <param name="host">メインビューモデル</param>
-        /// <param name="sourcePath">入力ファイルの絶対パス</param>
-        /// <param name="operationGeneration">操作世代番号</param>
-        /// <param name="cancellationToken">処理をキャンセルするためのトークン</param>
-        /// <returns>PDF レンダリング用の絶対パス。失敗時は <c>null</c></returns>
-        private async Task<string?> ResolvePdfPathAsync(
-            IPreviewCoordinatorHost host,
-            string sourcePath,
-            long operationGeneration,
-            CancellationToken cancellationToken)
-        {
-            bool isWordDocument = DocumentFileHelper.IsWordFile(sourcePath);
-            if (isWordDocument)
-            {
-                CoordinatorHelpers.ReportWordToPdfConversionProgress(host);
-            }
-
-            try
-            {
-                string pdfPath = await _documentPdfSourceService.GetPdfPathAsync(sourcePath, cancellationToken);
-                cancellationToken.ThrowIfCancellationRequested();
-
-                if (!IsCurrentPreviewOperation(operationGeneration))
-                {
-                    return null;
-                }
-
-                return pdfPath;
-            }
-            catch (Exception ex) when (CancellationExceptionHelper.IsOrContainsCancellation(ex))
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                if (!IsCurrentPreviewOperation(operationGeneration))
-                {
-                    return null;
-                }
-
-                host.PageCount = 0;
-                host.DisplayedPageNumber = 0;
-                host.PreviewImage = null;
-                host.LoadedFilePath = null;
-                ApplicationLogger.Error("Preview", isWordDocument ? "Word to PDF conversion failed" : "Failed to open PDF", ex);
-                host.SetStatus(
-                    isWordDocument
-                        ? $"Word から PDF への変換に失敗しました: {ExceptionFormattingHelper.GetUserMessage(ex)}"
-                        : $"PDF の読み込みに失敗しました: {ExceptionFormattingHelper.GetUserMessage(ex)}",
-                    StatusKind.Error);
-                return null;
-            }
-        }
-
-        /// <summary>
-        /// プレビュー画像の最大サイズを、表示領域のサイズ (未確定の場合は既定値) から決める
-        /// </summary>
-        /// <param name="host">メインビューモデル</param>
-        /// <returns>最大幅と最大高さ (px)</returns>
-        private static (int Width, int Height) ResolvePreviewMaxPixelSize(IPreviewCoordinatorHost host)
-        {
-            int width = host.PreviewViewportPixelWidth;
-            int height = host.PreviewViewportPixelHeight;
-            if (width <= 0 || height <= 0)
-            {
-                return (FallbackPreviewMaxPixelSize, FallbackPreviewMaxPixelSize);
-            }
-
-            return (width, height);
         }
 
         /// <summary>
@@ -865,20 +619,7 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <returns>true: 描画し直すと鮮明になる / false: 描画し直す必要がない</returns>
         private bool NeedsSharperPreview(IPreviewCoordinatorHost host)
         {
-            PreviewRenderState? lastPreview = _lastPreview;
-            if (lastPreview == null
-                || !lastPreview.Preview.IsDownscaled
-                || !ReferenceEquals(host.PreviewImage, lastPreview.Preview.Image))
-            {
-                return false;
-            }
-
-            (int maxPixelWidth, int maxPixelHeight) = ResolvePreviewMaxPixelSize(host);
-            BitmapSource image = lastPreview.Preview.Image;
-            double growth = Math.Min(
-                (double)maxPixelWidth / image.PixelWidth,
-                (double)maxPixelHeight / image.PixelHeight);
-            return growth >= ViewportRefreshGrowthThreshold;
+            return PreviewViewportSizing.NeedsSharperPreview(_lastPreview, host.PreviewImage, host.PreviewViewportPixelWidth, host.PreviewViewportPixelHeight);
         }
 
         /// <summary>
@@ -904,59 +645,6 @@ namespace PdfConverter.ViewModels.Coordinators
             }
 
             await RefreshIfLoadedAsync(host);
-        }
-
-
-        /********************************************************************************/
-        /*                                   ネスト型                                   */
-        /********************************************************************************/
-        /// <summary>
-        /// 表示したプレビューの描画条件と結果を保持する
-        /// </summary>
-        private sealed class PreviewRenderState
-        {
-            /// <summary>
-            /// 描画条件と結果を指定して初期化する
-            /// </summary>
-            /// <param name="pdfPath">描画した PDF の絶対パス</param>
-            /// <param name="pageIndex">描画したページインデックス (0 始まり)</param>
-            /// <param name="resolutionMode">解像度の指定方法</param>
-            /// <param name="resolutionValue">解像度の値</param>
-            /// <param name="preserveTransparency">透明度を保持したかどうか</param>
-            /// <param name="preview">描画したプレビュー</param>
-            public PreviewRenderState(
-                string pdfPath,
-                int pageIndex,
-                ResolutionMode resolutionMode,
-                double resolutionValue,
-                bool preserveTransparency,
-                PdfPagePreview preview)
-            {
-                PdfPath = pdfPath;
-                PageIndex = pageIndex;
-                ResolutionMode = resolutionMode;
-                ResolutionValue = resolutionValue;
-                PreserveTransparency = preserveTransparency;
-                Preview = preview;
-            }
-
-            /// <summary>描画した PDF の絶対パス</summary>
-            public string PdfPath { get; }
-
-            /// <summary>描画したページインデックス (0 始まり)</summary>
-            public int PageIndex { get; }
-
-            /// <summary>解像度の指定方法</summary>
-            public ResolutionMode ResolutionMode { get; }
-
-            /// <summary>解像度の値</summary>
-            public double ResolutionValue { get; }
-
-            /// <summary>透明度を保持したかどうか</summary>
-            public bool PreserveTransparency { get; }
-
-            /// <summary>描画したプレビュー</summary>
-            public PdfPagePreview Preview { get; }
         }
     }
 }

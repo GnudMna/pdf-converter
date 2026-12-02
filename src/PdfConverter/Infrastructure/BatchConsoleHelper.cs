@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace PdfConverter.Infrastructure
 {
@@ -103,14 +104,29 @@ namespace PdfConverter.Infrastructure
             try
             {
                 // Console.SetOut / SetError は同期化されたライターを設定するため、複数スレッドからの書き込みも安全
-                Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
-                Console.SetError(new StreamWriter(Console.OpenStandardError()) { AutoFlush = true });
+                // StreamWriter の既定は UTF-8 のため、コンソールのコードページ (日本語環境の既定は 932) を指定しないと文字化けする
+                // リダイレクト・パイプの場合も、cmd や PowerShell が受け取り側で使うコードページに合わせて同じ文字コードで書き込む
+                Encoding consoleEncoding = Console.OutputEncoding;
+                Console.SetOut(CreateWriter(Console.OpenStandardOutput(), consoleEncoding));
+                Console.SetError(CreateWriter(Console.OpenStandardError(), consoleEncoding));
             }
             catch (IOException)
             {
             }
 
             _consoleReady = true;
+        }
+
+        /// <summary>コンソールの文字コードで書き込むライターを作成する (UTF-8 の場合も BOM は出力しない)</summary>
+        /// <param name="stream">書き込み先</param>
+        /// <param name="consoleEncoding">コンソールの出力コードページに対応する文字コード</param>
+        /// <returns>書き込むたびにフラッシュするライター</returns>
+        internal static StreamWriter CreateWriter(Stream stream, Encoding consoleEncoding)
+        {
+            Encoding encoding = consoleEncoding.CodePage == Encoding.UTF8.CodePage
+                ? new UTF8Encoding(false)
+                : consoleEncoding;
+            return new StreamWriter(stream, encoding) { AutoFlush = true };
         }
 
 

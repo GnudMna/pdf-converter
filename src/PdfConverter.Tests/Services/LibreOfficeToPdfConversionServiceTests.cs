@@ -32,11 +32,11 @@ namespace PdfConverter.Tests.Services
         /// 実行中の変換がないときは、待機上限を待たずにすぐ戻ることを検証する
         /// </summary>
         [Fact]
-        public void WaitForPendingConversion_NoConversionRunning_ReturnsImmediately()
+        public void WaitForPending_NoConversionRunning_ReturnsImmediately()
         {
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
-            LibreOfficeToPdfConversionService.WaitForPendingConversion(TimeSpan.FromSeconds(30));
+            CreateService().WaitForPending(TimeSpan.FromSeconds(30));
 
             Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5));
         }
@@ -111,17 +111,20 @@ namespace PdfConverter.Tests.Services
             string recordPath = Path.Combine(Path.GetTempPath(), $"pdf-converter-profile-record-{Guid.NewGuid():N}.txt");
             string successSoffice = FakeSofficeHelper.CreateProfileRecordingWrapper(recordPath, success: true);
             string failingSoffice = FakeSofficeHelper.CreateProfileRecordingWrapper(recordPath, success: false);
-            var successService = new LibreOfficeToPdfConversionService(CreateSettings(successSoffice).Object);
-            var failingService = new LibreOfficeToPdfConversionService(CreateSettings(failingSoffice).Object);
+            // プロファイルは変換サービスのインスタンスごとに持つため、1 つのサービスで soffice だけ差し替えて検証する
+            Mock<IWordToPdfConversionSettings> settings = CreateSettings(successSoffice);
+            var service = new LibreOfficeToPdfConversionService(settings.Object);
             string wordPath = CreateTempWordFile();
 
             try
             {
-                await successService.ConvertToPdfAsync(wordPath, TestContext.Current.CancellationToken);
-                await successService.ConvertToPdfAsync(wordPath, TestContext.Current.CancellationToken);
+                await service.ConvertToPdfAsync(wordPath, TestContext.Current.CancellationToken);
+                await service.ConvertToPdfAsync(wordPath, TestContext.Current.CancellationToken);
+                settings.SetupGet(s => s.LibreOfficePath).Returns(failingSoffice);
                 await Assert.ThrowsAsync<InvalidOperationException>(
-                    () => failingService.ConvertToPdfAsync(wordPath, TestContext.Current.CancellationToken));
-                await successService.ConvertToPdfAsync(wordPath, TestContext.Current.CancellationToken);
+                    () => service.ConvertToPdfAsync(wordPath, TestContext.Current.CancellationToken));
+                settings.SetupGet(s => s.LibreOfficePath).Returns(successSoffice);
+                await service.ConvertToPdfAsync(wordPath, TestContext.Current.CancellationToken);
 
                 string[] profiles = File.ReadAllLines(recordPath);
                 Assert.Equal(4, profiles.Length);

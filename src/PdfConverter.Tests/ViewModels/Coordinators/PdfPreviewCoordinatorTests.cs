@@ -575,8 +575,8 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
 
                 VerifyPreviewRendered(
                     pdf,
-                    PdfPreviewCoordinator.FallbackPreviewMaxPixelSize,
-                    PdfPreviewCoordinator.FallbackPreviewMaxPixelSize,
+                    PreviewViewportSizing.FallbackMaxPixelSize,
+                    PreviewViewportSizing.FallbackMaxPixelSize,
                     Times.Once());
             }
             finally
@@ -603,7 +603,7 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
                 Assert.Equal("1 ～ 3 のページ番号を入力してください。", host.PageNumberValidationMessage);
                 Assert.Equal(StatusKind.Warning, host.StatusKind);
                 Assert.Null(host.PreviewImage);
-                VerifyPreviewRendered(pdf, PdfPreviewCoordinator.FallbackPreviewMaxPixelSize, PdfPreviewCoordinator.FallbackPreviewMaxPixelSize, Times.Never());
+                VerifyPreviewRendered(pdf, PreviewViewportSizing.FallbackMaxPixelSize, PreviewViewportSizing.FallbackMaxPixelSize, Times.Never());
                 Assert.False(host.IsBusy);
             }
             finally

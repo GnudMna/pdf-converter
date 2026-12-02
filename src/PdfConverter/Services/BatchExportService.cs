@@ -200,9 +200,19 @@ namespace PdfConverter.Services
             string outputRoot = Path.GetFullPath(options.OutputPath.Trim().Trim('"'));
 
             // 出力フォルダーは作らない。検証が通った後に SavePdfPagesToImagesAsync が作成し、失敗時の後始末も担う
-            string outputFolder = options.InputFiles.Count > 1
-                ? Path.Combine(outputRoot, AllocateOutputName(options, sourcePath, usedOutputNames))
-                : outputRoot;
+            // 複数入力では、画像を 1 か所に集めても衝突しないよう、画像名の文書名もサブフォルダー名 (連番付き) にそろえる
+            string documentName;
+            string outputFolder;
+            if (options.InputFiles.Count > 1)
+            {
+                documentName = AllocateOutputName(options, sourcePath, usedOutputNames);
+                outputFolder = Path.Combine(outputRoot, documentName);
+            }
+            else
+            {
+                documentName = PageImageFileNameHelper.GetDocumentName(sourcePath);
+                outputFolder = outputRoot;
+            }
 
             if (!options.Quiet)
             {
@@ -224,7 +234,7 @@ namespace PdfConverter.Services
                 pageIndexes = PageRangeParser.Parse(options.PageRange, pageCount);
             }
 
-            EnsureOutputDirectoryIsWritable(options, outputFolder, pageIndexes, saveAllPages, pageCount, format);
+            EnsureOutputDirectoryIsWritable(options, outputFolder, documentName, pageIndexes, saveAllPages, pageCount, format);
 
             // Progress<T> は SynchronizationContext 経由で非同期に通知するため、出力漏れや順序の乱れを避けて同期的に書き出す
             IProgress<SaveProgressReport>? progress = options.Quiet
@@ -235,6 +245,7 @@ namespace PdfConverter.Services
                 pdfPath,
                 pageIndexes,
                 outputFolder,
+                documentName,
                 saveAllPages,
                 resolutionMode,
                 parsedResolution,
@@ -273,6 +284,7 @@ namespace PdfConverter.Services
         /// <summary>上書きが許可されていない場合に、出力先に保存対象と同名の既存ファイルがないことを確認する</summary>
         /// <param name="options">バッチオプション</param>
         /// <param name="outputFolder">出力フォルダー</param>
+        /// <param name="documentName">出力ファイル名に使う文書名</param>
         /// <param name="pageIndexes">保存対象ページ</param>
         /// <param name="saveAllPages">全ページ保存かどうか</param>
         /// <param name="pageCount">総ページ数</param>
@@ -281,6 +293,7 @@ namespace PdfConverter.Services
         private static void EnsureOutputDirectoryIsWritable(
             BatchCliOptions options,
             string outputFolder,
+            string documentName,
             IReadOnlyList<int>? pageIndexes,
             bool saveAllPages,
             int pageCount,
@@ -296,7 +309,7 @@ namespace PdfConverter.Services
                 : pageIndexes;
 
             string? existingFile = pages
-                .Select(index => Path.Combine(outputFolder, PageImageFileNameHelper.GetFileName(index, pageCount, format)))
+                .Select(index => Path.Combine(outputFolder, PageImageFileNameHelper.GetFileName(documentName, index, pageCount, format)))
                 .FirstOrDefault(File.Exists);
 
             if (existingFile != null)
@@ -326,7 +339,7 @@ namespace PdfConverter.Services
         }
 
         /// <summary>
-        /// 入力ファイルの出力名 (画像の出力サブフォルダー名、または PDF のファイル名) を割り当てる<br/>
+        /// 入力ファイルの出力名 (画像の出力サブフォルダー名と画像名の文書名、または PDF のファイル名) を割り当てる<br/>
         /// 別フォルダーの同名ファイルなどで既に使われている場合は、<c>x_2</c>、<c>x_3</c> のように連番を付けて衝突を避ける
         /// </summary>
         /// <param name="options">バッチオプション</param>

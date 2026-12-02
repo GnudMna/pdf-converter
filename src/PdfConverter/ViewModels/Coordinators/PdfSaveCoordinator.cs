@@ -27,6 +27,9 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <summary>ダイアログサービス</summary>
         private readonly IDialogService _dialogService;
 
+        /// <summary>アプリケーションの終了前に完了を待つ保存処理の記録先</summary>
+        private readonly PendingSaveTracker _pendingSaveTracker;
+
 
         /********************************************************************************/
         /*                                コンストラクタ                                */
@@ -37,14 +40,17 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <param name="pdfService">PDF 変換サービス</param>
         /// <param name="documentPdfSourceService">入力ドキュメントから PDF ソースを提供するサービス</param>
         /// <param name="dialogService">ダイアログサービス</param>
+        /// <param name="pendingSaveTracker">アプリケーションの終了前に完了を待つ保存処理の記録先</param>
         public PdfSaveCoordinator(
             IPdfConversionService pdfService,
             IDocumentPdfSourceService documentPdfSourceService,
-            IDialogService dialogService)
+            IDialogService dialogService,
+            PendingSaveTracker pendingSaveTracker)
         {
             _pdfService = pdfService;
             _documentPdfSourceService = documentPdfSourceService;
             _dialogService = dialogService;
+            _pendingSaveTracker = pendingSaveTracker;
         }
 
 
@@ -75,6 +81,7 @@ namespace PdfConverter.ViewModels.Coordinators
             int jpegQuality = host.JpegQuality;
             bool isAllPagesSelected = host.IsAllPagesSelected;
             string pageRange = host.PageRange;
+            string documentName = PageImageFileNameHelper.GetDocumentName(host.FilePath);
 
             // 書式の誤りは Word 変換やフォルダー選択の前に知らせる。総ページ数を超えていないかの確認だけは変換後に行う
             if (!isAllPagesSelected && !TryValidatePageRangeFormat(host, pageRange))
@@ -133,7 +140,7 @@ namespace PdfConverter.ViewModels.Coordinators
                     host.PageRangeValidationMessage = null;
                 }
 
-                if (!ConfirmOverwriteExistingFiles(isAllPagesSelected, folderPath, pageIndexes, pageCount, outputImageFormat))
+                if (!ConfirmOverwriteExistingFiles(isAllPagesSelected, folderPath, documentName, pageIndexes, pageCount, outputImageFormat))
                 {
                     host.SetStatus("保存処理はキャンセルされました。", StatusKind.Info);
                     return;
@@ -145,10 +152,11 @@ namespace PdfConverter.ViewModels.Coordinators
                     host.SetStatus(report.Message, StatusKind.Progress);
                 });
 
-                await _pdfService.SavePdfPagesToImagesAsync(
+                await _pendingSaveTracker.Track(_pdfService.SavePdfPagesToImagesAsync(
                     pdfPath,
                     pageIndexes,
                     folderPath,
+                    documentName,
                     isAllPagesSelected,
                     resolutionMode,
                     resolutionValue,
@@ -156,7 +164,7 @@ namespace PdfConverter.ViewModels.Coordinators
                     preserveTransparency,
                     jpegQuality,
                     progress,
-                    cancellationToken);
+                    cancellationToken));
 
                 host.ProgressValue = 100;
                 host.SetStatus("画像の保存が完了しました。", StatusKind.Success);
@@ -224,7 +232,8 @@ namespace PdfConverter.ViewModels.Coordinators
 
                 // 大きな PDF やネットワークドライブへの保存で UI スレッドを塞がないよう、コピーはスレッドプールで行う
                 // 失敗・キャンセル時に既存ファイルを壊さないよう、一時ファイルへ書き出してから置き換える
-                await Task.Run(() => AtomicFileCopyHelper.CopyAsync(pdfPath, destinationPath, overwrite: true, cancellationToken), cancellationToken);
+                await _pendingSaveTracker.Track(
+                    Task.Run(() => AtomicFileCopyHelper.CopyAsync(pdfPath, destinationPath, overwrite: true, cancellationToken), cancellationToken));
                 host.SetStatus($"PDF を保存しました: {destinationPath}", StatusKind.Success);
                 ApplicationLogger.Info("Save", $"PDF export completed: {destinationPath}");
             }
@@ -286,6 +295,7 @@ namespace PdfConverter.ViewModels.Coordinators
         /// </summary>
         /// <param name="isAllPagesSelected">保存開始時に確定した、全ページ保存かどうか</param>
         /// <param name="folderPath">保存先フォルダーのパス</param>
+        /// <param name="documentName">出力ファイル名に使う文書名</param>
         /// <param name="pageIndexes">保存するページのインデックス</param>
         /// <param name="pageCount">保存対象の PDF の総ページ数 (ファイル名の桁数の決定に使う)</param>
         /// <param name="outputImageFormat">保存開始時に確定した出力画像形式</param>
@@ -293,6 +303,7 @@ namespace PdfConverter.ViewModels.Coordinators
         private bool ConfirmOverwriteExistingFiles(
             bool isAllPagesSelected,
             string folderPath,
+            string documentName,
             IEnumerable<int>? pageIndexes,
             int pageCount,
             OutputImageFormat outputImageFormat)
@@ -302,7 +313,7 @@ namespace PdfConverter.ViewModels.Coordinators
                 : pageIndexes;
 
             var existingFiles = pagesToSave
-                .Select(index => Path.Combine(folderPath, PageImageFileNameHelper.GetFileName(index, pageCount, outputImageFormat)))
+                .Select(index => Path.Combine(folderPath, PageImageFileNameHelper.GetFileName(documentName, index, pageCount, outputImageFormat)))
                 .Where(File.Exists)
                 .Select(Path.GetFileName)
                 .ToList();

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using PdfConverter.Infrastructure;
 using PDFiumCore;
 
 namespace PdfConverter.Services
@@ -480,8 +481,10 @@ namespace PdfConverter.Services
 
                 return 1;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                // ネイティブ側へは送出できず、PDFium は読み込み失敗の原因を保持しない (破損などと区別できなくなる) ため、ここで記録する
+                ApplicationLogger.Warning("PdfiumDocument", $"Failed to read PDF file block (position={position}, size={size})", ex);
                 return 0;
             }
         }

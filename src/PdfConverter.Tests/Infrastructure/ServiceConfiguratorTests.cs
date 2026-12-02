@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using PdfConverter.Infrastructure;
 using PdfConverter.Services;
@@ -46,6 +47,22 @@ namespace PdfConverter.Tests.Infrastructure
             Assert.NotNull(provider.GetService(typeof(IImageExportSettings)));
             Assert.NotNull(provider.GetService(typeof(IUserSettingsService)));
             Assert.NotNull(provider.GetService(typeof(IBatchExportService)));
+        }
+
+        /// <summary>
+        /// 保存・Word・LibreOffice の終了待ちが、処理を行う側と同じ Singleton インスタンスとして登録されることを検証する
+        /// </summary>
+        [Fact]
+        public void Configure_RegistersPendingOperationWaitersAsSingletons()
+        {
+            var provider = CreateProvider();
+
+            var waiters = provider.GetServices<IPendingOperationWaiter>().ToList();
+
+            Assert.Equal(3, waiters.Count);
+            Assert.Contains(provider.GetRequiredService<PendingSaveTracker>(), waiters);
+            Assert.Contains(provider.GetRequiredService<MicrosoftWordToPdfConversionService>(), waiters);
+            Assert.Contains(provider.GetRequiredService<LibreOfficeToPdfConversionService>(), waiters);
         }
 
         /// <summary>

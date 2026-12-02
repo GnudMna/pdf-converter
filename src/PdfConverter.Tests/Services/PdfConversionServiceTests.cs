@@ -20,6 +20,9 @@ namespace PdfConverter.Tests.Services
         /********************************************************************************/
         /*                                 ローカル変数                                 */
         /********************************************************************************/
+        /// <summary>保存テストで使う文書名</summary>
+        private const string DocumentName = "doc";
+
         /// <summary>メモリキャッシュの上限 (64 MB) を超える PDF を作るためのコメント行のバイト数</summary>
         private const long LargePdfPaddingBytes = 65L * 1024 * 1024;
 
@@ -130,34 +133,6 @@ namespace PdfConverter.Tests.Services
             {
                 PdfTestAssetFactory.DeleteIfExists(pdfPath);
             }
-        }
-
-        /// <summary>
-        /// PDF ヘッダーの探索位置の境界・不正入力を検証する
-        /// </summary>
-        [Theory]
-        [InlineData(0, 0)]
-        [InlineData(1, 1)]
-        [InlineData(1024, 1024)]
-        [InlineData(1025, -1)]
-        public void FindPdfHeaderOffset_LeadingBytes_ReturnsExpectedOffset(int leadingLength, int expected)
-        {
-            byte[] bytes = Enumerable.Repeat((byte)0, leadingLength)
-                .Concat(new[] { (byte)'%', (byte)'P', (byte)'D', (byte)'F', (byte)'-' })
-                .ToArray();
-
-            Assert.Equal(expected, PdfConversionService.FindPdfHeaderOffset(bytes));
-        }
-
-        /// <summary>
-        /// null・4 バイト未満・ヘッダーなしの入力で -1 を返すことを検証する
-        /// </summary>
-        [Fact]
-        public void FindPdfHeaderOffset_InvalidInput_ReturnsMinusOne()
-        {
-            Assert.Equal(-1, PdfConversionService.FindPdfHeaderOffset(null));
-            Assert.Equal(-1, PdfConversionService.FindPdfHeaderOffset(new byte[] { (byte)'%', (byte)'P', (byte)'D' }));
-            Assert.Equal(-1, PdfConversionService.FindPdfHeaderOffset(System.Text.Encoding.ASCII.GetBytes("NOT A PDF FILE")));
         }
 
         /// <summary>
@@ -275,13 +250,14 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     new[] { 0, 1 },
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: false,
                     format: OutputImageFormat.Png,
                     progress: new SynchronousProgress<SaveProgressReport>(progressReports.Add),
                     cancellationToken: TestContext.Current.CancellationToken);
 
-                Assert.True(File.Exists(Path.Combine(outputDirectory, "page_1.png")));
-                Assert.True(File.Exists(Path.Combine(outputDirectory, "page_2.png")));
+                Assert.True(File.Exists(Path.Combine(outputDirectory, "doc_page_001.png")));
+                Assert.True(File.Exists(Path.Combine(outputDirectory, "doc_page_002.png")));
                 Assert.NotEmpty(progressReports);
                 Assert.Equal(100, progressReports.Last().Percentage);
                 Assert.Contains("2/2", progressReports.Last().Message);
@@ -308,15 +284,16 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     pageIndexes: null,
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: true,
                     ResolutionMode.Width,
                     value: 100,
                     format: OutputImageFormat.Png,
                     cancellationToken: TestContext.Current.CancellationToken);
 
-                Assert.Equal((100, 100), ReadPixelSize(Path.Combine(outputDirectory, "page_1.png")));
-                Assert.Equal((100, 50), ReadPixelSize(Path.Combine(outputDirectory, "page_2.png")));
-                Assert.Equal((100, 100), ReadPixelSize(Path.Combine(outputDirectory, "page_3.png")));
+                Assert.Equal((100, 100), ReadPixelSize(Path.Combine(outputDirectory, "doc_page_001.png")));
+                Assert.Equal((100, 50), ReadPixelSize(Path.Combine(outputDirectory, "doc_page_002.png")));
+                Assert.Equal((100, 100), ReadPixelSize(Path.Combine(outputDirectory, "doc_page_003.png")));
             }
             finally
             {
@@ -340,13 +317,14 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     new[] { 1 },
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: false,
                     ResolutionMode.Height,
                     value: 100,
                     format: OutputImageFormat.Png,
                     cancellationToken: TestContext.Current.CancellationToken);
 
-                Assert.Equal((50, 100), ReadPixelSize(Path.Combine(outputDirectory, "page_2.png")));
+                Assert.Equal((50, 100), ReadPixelSize(Path.Combine(outputDirectory, "doc_page_002.png")));
             }
             finally
             {
@@ -373,13 +351,14 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     pageIndexes: null,
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: true,
                     ResolutionMode.Height,
                     value: height,
                     format: OutputImageFormat.Png,
                     cancellationToken: TestContext.Current.CancellationToken);
 
-                Assert.Equal(height, ReadPixelSize(Path.Combine(outputDirectory, "page_1.png")).Height);
+                Assert.Equal(height, ReadPixelSize(Path.Combine(outputDirectory, "doc_page_001.png")).Height);
             }
             finally
             {
@@ -406,13 +385,14 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     pageIndexes: null,
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: true,
                     ResolutionMode.Width,
                     value: width,
                     format: OutputImageFormat.Png,
                     cancellationToken: TestContext.Current.CancellationToken);
 
-                Assert.Equal(width, ReadPixelSize(Path.Combine(outputDirectory, "page_1.png")).Width);
+                Assert.Equal(width, ReadPixelSize(Path.Combine(outputDirectory, "doc_page_001.png")).Width);
             }
             finally
             {
@@ -436,11 +416,12 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     pageIndexes: null,
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: true,
                     format: OutputImageFormat.Jpeg,
                     cancellationToken: TestContext.Current.CancellationToken);
 
-                Assert.Equal(3, Directory.GetFiles(outputDirectory, "page_*.jpg").Length);
+                Assert.Equal(3, Directory.GetFiles(outputDirectory, "doc_page_*.jpg").Length);
             }
             finally
             {
@@ -450,10 +431,10 @@ namespace PdfConverter.Tests.Services
         }
 
         /// <summary>
-        /// 総ページ数が 2 桁の PDF ではファイル名のページ番号が 2 桁にゼロ埋めされることを検証する
+        /// ファイル名が文書名付きで、ページ番号が 3 桁にゼロ埋めされることを検証する
         /// </summary>
         [Fact]
-        public async Task SavePdfPagesToImagesAsync_TwoDigitPageCount_ZeroPadsFileNames()
+        public async Task SavePdfPagesToImagesAsync_TwoDigitPageCount_WritesDocumentNameWithThreeDigitPageNumbers()
         {
             string pdfPath = PdfTestAssetFactory.CreateTempPdf(pageCount: 10);
             string outputDirectory = PdfTestAssetFactory.CreateTempOutputDirectory();
@@ -464,11 +445,12 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     new[] { 0, 9 },
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: false,
                     cancellationToken: TestContext.Current.CancellationToken);
 
                 Assert.Equal(
-                    new[] { "page_01.png", "page_10.png" },
+                    new[] { "doc_page_001.png", "doc_page_010.png" },
                     Directory.GetFiles(outputDirectory)
                         .Select(Path.GetFileName)
                         .OrderBy(name => name, StringComparer.OrdinalIgnoreCase));
@@ -495,6 +477,7 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     Enumerable.Empty<int>(),
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: false);
 
                 await Assert.ThrowsAsync<ArgumentException>(act);
@@ -581,6 +564,7 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     pageIndexes: null,
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: true,
                     ResolutionMode.Dpi,
                     value: 1200,
@@ -726,23 +710,6 @@ namespace PdfConverter.Tests.Services
             }
         }
 
-        /// <summary>
-        /// プレビューの描画倍率は、出力解像度を上限に最大サイズへ収まる倍率になることを検証する
-        /// </summary>
-        [Theory]
-        [InlineData(200, 200, 4.0, 100, 100, 0.5)]
-        [InlineData(200, 100, 4.0, 100, 100, 0.5)]
-        [InlineData(200, 200, 1.0, 1000, 1000, 1.0)]
-        [InlineData(1000, 1, 1.0, 10, 10, 1.0)]
-        public void ComputePreviewScale_ReturnsScaleWithinMaxSize(double pageWidth, double pageHeight, double renderScale, int maxPixelWidth, int maxPixelHeight, double expected)
-        {
-            double scale = PdfConversionService.ComputePreviewScale(pageWidth, pageHeight, renderScale, maxPixelWidth, maxPixelHeight);
-
-            Assert.Equal(expected, scale, precision: 9);
-        }
-
-        /// <summary>
-        /// メモリキャッシュの上限を超える PDF でも、ページ数の取得とページの描画ができることを検証する
         /// </summary>
         [Fact]
         public async Task ConvertPdfPageToImageAsync_FileLargerThanCacheLimit_RendersPage()
@@ -783,13 +750,14 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     pageIndexes: null,
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: true,
                     format: OutputImageFormat.Png,
                     cancellationToken: TestContext.Current.CancellationToken);
 
-                Assert.True(File.Exists(Path.Combine(outputDirectory, "page_1.png")));
-                Assert.True(File.Exists(Path.Combine(outputDirectory, "page_2.png")));
-                Assert.True(File.Exists(Path.Combine(outputDirectory, "page_3.png")));
+                Assert.True(File.Exists(Path.Combine(outputDirectory, "doc_page_001.png")));
+                Assert.True(File.Exists(Path.Combine(outputDirectory, "doc_page_002.png")));
+                Assert.True(File.Exists(Path.Combine(outputDirectory, "doc_page_003.png")));
             }
             finally
             {
@@ -813,6 +781,7 @@ namespace PdfConverter.Tests.Services
                     path,
                     pageIndexes: null,
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: true,
                     cancellationToken: TestContext.Current.CancellationToken));
 
@@ -935,6 +904,7 @@ namespace PdfConverter.Tests.Services
                         pdfPath,
                         new[] { 0, 1 },
                         outputDirectory,
+                        DocumentName,
                         saveAllPages: false,
                         cancellationToken: cts.Token));
                 }
@@ -956,7 +926,7 @@ namespace PdfConverter.Tests.Services
         {
             string pdfPath = PdfTestAssetFactory.CreateTempPdf(pageCount: 8);
             string outputDirectory = PdfTestAssetFactory.CreateTempOutputDirectory();
-            string existingPath = Path.Combine(outputDirectory, "page_1.png");
+            string existingPath = Path.Combine(outputDirectory, "doc_page_001.png");
             const string existingContent = "keep-me";
             File.WriteAllText(existingPath, existingContent);
 
@@ -970,6 +940,7 @@ namespace PdfConverter.Tests.Services
                         pdfPath,
                         pageIndexes: null,
                         outputDirectory,
+                        DocumentName,
                         saveAllPages: true,
                         format: OutputImageFormat.Png,
                         progress: progress,
@@ -996,12 +967,12 @@ namespace PdfConverter.Tests.Services
         {
             string pdfPath = PdfTestAssetFactory.CreateTempPdf(pageCount: 2);
             string outputDirectory = PdfTestAssetFactory.CreateTempOutputDirectory();
-            string existingPath = Path.Combine(outputDirectory, "page_1.png");
+            string existingPath = Path.Combine(outputDirectory, "doc_page_001.png");
             const string existingContent = "keep-me";
             File.WriteAllText(existingPath, existingContent);
 
             // 2 ページ目の出力先をディレクトリにして、1 ページ目の反映後に失敗させる
-            string blockingDirectory = Path.Combine(outputDirectory, "page_2.png");
+            string blockingDirectory = Path.Combine(outputDirectory, "doc_page_002.png");
             Directory.CreateDirectory(blockingDirectory);
 
             try
@@ -1010,6 +981,7 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     new[] { 0, 1 },
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: false,
                     format: OutputImageFormat.Png,
                     cancellationToken: TestContext.Current.CancellationToken));
@@ -1037,7 +1009,7 @@ namespace PdfConverter.Tests.Services
         {
             string pdfPath = PdfTestAssetFactory.CreateTempPdf(pageCount: 1);
             string outputDirectory = PdfTestAssetFactory.CreateTempOutputDirectory();
-            string existingPath = Path.Combine(outputDirectory, "page_1.png");
+            string existingPath = Path.Combine(outputDirectory, "doc_page_001.png");
             File.WriteAllText(existingPath, "old-content");
 
             try
@@ -1046,6 +1018,7 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     new[] { 0 },
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: false,
                     format: OutputImageFormat.Png,
                     cancellationToken: TestContext.Current.CancellationToken);
@@ -1079,11 +1052,12 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     pageIndexes: null,
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: true,
                     format: OutputImageFormat.Png,
                     cancellationToken: TestContext.Current.CancellationToken);
 
-                Assert.Equal(2, Directory.GetFiles(outputDirectory, "page_*.png").Length);
+                Assert.Equal(2, Directory.GetFiles(outputDirectory, "doc_page_*.png").Length);
                 Assert.Empty(Directory.GetDirectories(outputDirectory));
             }
             finally
@@ -1116,6 +1090,7 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     pageIndexes: null,
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: true,
                     format: OutputImageFormat.Png,
                     progress: progress,
@@ -1145,7 +1120,7 @@ namespace PdfConverter.Tests.Services
             foreach (string directory in new[] { staleDirectory, recentDirectory, otherNameDirectory })
             {
                 Directory.CreateDirectory(directory);
-                File.WriteAllText(Path.Combine(directory, "page_1.png"), "x");
+                File.WriteAllText(Path.Combine(directory, "doc_page_001.png"), "x");
             }
 
             Directory.SetLastWriteTimeUtc(staleDirectory, DateTime.UtcNow.AddDays(-2));
@@ -1157,6 +1132,7 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     pageIndexes: null,
                     outputDirectory,
+                    DocumentName,
                     saveAllPages: true,
                     format: OutputImageFormat.Png,
                     cancellationToken: TestContext.Current.CancellationToken);
@@ -1192,6 +1168,7 @@ namespace PdfConverter.Tests.Services
                         pdfPath,
                         pageIndexes: null,
                         outputDirectory,
+                        DocumentName,
                         saveAllPages: true,
                         format: OutputImageFormat.Png,
                         progress: progress,
@@ -1229,6 +1206,7 @@ namespace PdfConverter.Tests.Services
                         pdfPath,
                         pageIndexes: null,
                         outputDirectory,
+                        DocumentName,
                         saveAllPages: true,
                         format: OutputImageFormat.Png,
                         cancellationToken: TestContext.Current.CancellationToken);
@@ -1243,7 +1221,7 @@ namespace PdfConverter.Tests.Services
                 Assert.True(saveTask.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken), "保存処理が呼び出し元の同期コンテキストへ戻ろうとして完了しませんでした。");
 #pragma warning restore xUnit1031
                 Assert.Equal(0, context.PostCount);
-                Assert.Equal(2, Directory.GetFiles(outputDirectory, "page_*.png").Length);
+                Assert.Equal(2, Directory.GetFiles(outputDirectory, "doc_page_*.png").Length);
             }
             finally
             {
@@ -1317,6 +1295,7 @@ namespace PdfConverter.Tests.Services
                     pdfPath,
                     pageIndexes: null,
                     outputDir,
+                    DocumentName,
                     saveAllPages: true,
                     cancellationToken: TestContext.Current.CancellationToken);
                 Assert.Single(Directory.GetFiles(outputDir));

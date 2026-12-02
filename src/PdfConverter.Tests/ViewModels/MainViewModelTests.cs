@@ -321,6 +321,7 @@ namespace PdfConverter.Tests.ViewModels
                     It.IsAny<string>(),
                     It.IsAny<System.Collections.Generic.IEnumerable<int>>(),
                     folder,
+                    It.IsAny<string>(),
                     false,
                     It.IsAny<ResolutionMode>(),
                     1080,
