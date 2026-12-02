@@ -26,6 +26,8 @@
 
 ## Unreleased
 
+## 2.0.0 - 2026-12-02
+
 ### Breaking changes
 
 - 保存する画像の名前を、`page_1.png` の形式から `report_page_001.png` のように元の文書名を付けた形式に変更
