@@ -1,7 +1,10 @@
 using System;
+using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using PdfConverter.Services;
@@ -15,6 +18,19 @@ namespace PdfConverter.Tests.Services
     /// </summary>
     public class WpfClipboardServiceTests
     {
+        /********************************************************************************/
+        /*                                     定数                                     */
+        /********************************************************************************/
+        /// <summary>クリップボードを開く試行回数の上限</summary>
+        private const int OpenClipboardMaxAttempts = 40;
+
+        /// <summary>クリップボードを開き直すまでの待ち時間 (ミリ秒)</summary>
+        private const int OpenClipboardRetryDelayMilliseconds = 50;
+
+        /// <summary>メッセージ専用ウィンドウを作るときに親へ指定するハンドル (HWND_MESSAGE)</summary>
+        private static readonly IntPtr MessageOnlyWindowParent = new IntPtr(-3);
+
+
         /********************************************************************************/
         /*                              パブリックメソッド                              */
         /********************************************************************************/
@@ -110,17 +126,23 @@ namespace PdfConverter.Tests.Services
         private static byte[] ReadRawClipboardFormat(string formatName)
         {
             var format = RegisterClipboardFormat(formatName);
-            if (!OpenClipboard(IntPtr.Zero))
-            {
-                throw new InvalidOperationException("クリップボードを開けませんでした。");
-            }
+
+            // ウィンドウを指定せずに開くとクリップボードを占有できず、開いている間に他のプロセス
+            // (クリップボードを同期する rdpclip など) に閉じられて読み取りに失敗するため、専用のウィンドウで開く
+            using var owner = new HwndSource(new HwndSourceParameters { ParentWindow = MessageOnlyWindowParent });
+            OpenClipboardWithRetry(owner.Handle);
 
             try
             {
+                if (!IsClipboardFormatAvailable(format))
+                {
+                    return null;
+                }
+
                 var handle = GetClipboardData(format);
                 if (handle == IntPtr.Zero)
                 {
-                    return null;
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), $"クリップボード形式 {formatName} を読み取れませんでした。");
                 }
 
                 var size = (int)GlobalSize(handle);
@@ -142,6 +164,23 @@ namespace PdfConverter.Tests.Services
             }
         }
 
+        /// <summary>
+        /// クリップボードを開く。他のプロセスが開いている間は、時間を置いて開き直す
+        /// </summary>
+        /// <param name="owner">クリップボードを開くウィンドウのハンドル</param>
+        private static void OpenClipboardWithRetry(IntPtr owner)
+        {
+            for (var attempt = 1; !OpenClipboard(owner); attempt++)
+            {
+                if (attempt >= OpenClipboardMaxAttempts)
+                {
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "クリップボードを開けませんでした。");
+                }
+
+                Thread.Sleep(OpenClipboardRetryDelayMilliseconds);
+            }
+        }
+
 
         /********************************************************************************/
         /*                                Win32 API 定義                                */
@@ -154,6 +193,9 @@ namespace PdfConverter.Tests.Services
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool CloseClipboard();
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool IsClipboardFormatAvailable(uint format);
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern IntPtr GetClipboardData(uint uFormat);
