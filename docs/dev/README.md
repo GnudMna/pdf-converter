@@ -37,7 +37,7 @@ pdf-converter/
 │  │  ├─ portable/                 # ポータブル版の zip に入れるマーカー (portable.txt)
 │  │  └─ licenses/                 # NuGet パッケージに含まれないライセンス全文・ドキュメント素材の表示
 │  ├─ release/                     # リリース・更新署名 (release.ps1・sign-update.ps1 など)
-│  └─ git/                         # Git フックの有効化・無効化 (install-hooks.ps1・uninstall-hooks.ps1)
+│  └─ git/                         # Git フックの有効化・無効化 (install-hooks.ps1・uninstall-hooks.ps1) と pre-commit の書式チェック (check-pre-commit.ps1)
 │     └─ hooks/                    # Git フック本体 (pre-commit・pre-push)
 ├─ docs/
 │  ├─ user/                        # 利用者向けドキュメント (mdBook の原稿。インストーラーに同梱)
