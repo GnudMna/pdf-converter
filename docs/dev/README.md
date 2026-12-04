@@ -45,8 +45,7 @@ pdf-converter/
 ├─ artifacts/                      # 利用者向けドキュメントのビルド出力・ポータブル版の作業フォルダー・カバレッジレポート (Git 管理外)
 ├─ dist/                           # インストーラー・ポータブル版の zip の出力先 (Git 管理外)
 ├─ .claude/                        # Claude Code 向けの規約 (rules/)・スキル (skills/)・フック (hooks/)・権限設定
-├─ .gitea/                         # Gitea のマージコミットのメッセージテンプレート (default_merge_message/)
-├─ .github/                        # Pull Request のテンプレート
+├─ .gitea/                         # Pull Request のテンプレートとマージコミットのメッセージテンプレート (default_merge_message/)
 ├─ .vscode/                        # VS Code のタスク・デバッグ構成・推奨拡張機能
 ├─ .editorconfig                   # コードスタイル・コード解析ルール
 ├─ .gitattributes                  # 改行コード (CRLF) の固定
