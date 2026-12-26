@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using PdfConverter.Infrastructure;
 using PdfConverter.Services;
 using PdfConverter.Tests.Helpers;
@@ -52,6 +53,11 @@ namespace PdfConverter.Tests.Services
         public void Dispose()
         {
             ApplicationLogger.LogDirectory = null;
+            foreach (string filePath in Directory.GetFiles(_root, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
+            {
+                File.SetAttributes(filePath, FileAttributes.Normal);
+            }
+
             PdfTestAssetFactory.DeleteDirectoryIfExists(_root);
         }
 
@@ -148,23 +154,48 @@ namespace PdfConverter.Tests.Services
                 _source,
                 PortablePackageTestHelper.CreateAppFiles("2", ("a.dll", "new a")));
             string oldFilePath = Path.Combine(_target, "a.dll");
-            File.SetAttributes(oldFilePath, FileAttributes.ReadOnly);
+            File.Copy(Path.Combine(Environment.SystemDirectory, "version.dll"), oldFilePath, overwrite: true);
 
-            // 開いたままのファイルは退避フォルダーの改名を、読み取り専用は削除を失敗させる
+            // 開いたままのファイルは退避フォルダーの改名を、読み込んだままの DLL は削除を失敗させる
             bool applied;
             string errorMessage;
-            using (new FileStream(oldFilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            IntPtr library = NativeLibrary.Load(oldFilePath);
+            try
             {
-                applied = PortableUpdateApplier.TryApply(_source, _target, out errorMessage);
+                using (new FileStream(oldFilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                {
+                    applied = PortableUpdateApplier.TryApply(_source, _target, out errorMessage);
+                }
+            }
+            finally
+            {
+                // 読み込みを解放する前に、削除に失敗して退避フォルダーが残ったことを確かめる
+                Assert.Single(Directory.GetDirectories(_target, PortableUpdateApplier.RestoreDirectoryPrefix + "*"));
+                NativeLibrary.Free(library);
             }
 
             Assert.True(applied, errorMessage);
-            string backupDirectory = Assert.Single(Directory.GetDirectories(_target, PortableUpdateApplier.RestoreDirectoryPrefix + "*"));
-            File.SetAttributes(Path.Combine(backupDirectory, "a.dll"), FileAttributes.Normal);
-
             PortableUpdateApplier.CleanupLeftoverBackups(_target);
 
             Assert.Empty(Directory.GetFileSystemEntries(_target, ".update-*"));
+        }
+
+        /// <summary>
+        /// 置き換えるファイルが読み取り専用でも、退避フォルダーを残さないことを検証する
+        /// </summary>
+        [Fact]
+        public void TryApply_ReadOnlyFiles_LeavesNoBackupDirectory()
+        {
+            PortablePackageTestHelper.WriteAppDirectory(
+                _target,
+                PortablePackageTestHelper.CreateAppFiles("1", (@"docs\old.html", "old doc")));
+            PortablePackageTestHelper.WriteAppDirectory(_source, PortablePackageTestHelper.CreateAppFiles("2"));
+            File.SetAttributes(Path.Combine(_target, @"docs\old.html"), FileAttributes.ReadOnly | FileAttributes.Hidden);
+
+            bool applied = PortableUpdateApplier.TryApply(_source, _target, out string errorMessage);
+
+            Assert.True(applied, errorMessage);
+            Assert.Empty(Directory.GetDirectories(_target, ".update-*"));
         }
 
         /// <summary>
@@ -215,6 +246,22 @@ namespace PdfConverter.Tests.Services
 
             Assert.Empty(Directory.GetDirectories(_target, PortableUpdateApplier.BackupDirectoryPrefix + "*"));
             Assert.True(File.Exists(Path.Combine(_target, @"UserData\user.config")));
+        }
+
+
+        /// <summary>
+        /// 読み取り専用のファイルが残る退避フォルダーも削除することを検証する
+        /// </summary>
+        [Fact]
+        public void CleanupLeftoverBackups_ReadOnlyFile_RemovesBackupDirectory()
+        {
+            string relativePath = PortableUpdateApplier.BackupDirectoryPrefix + @"abc\docs\old.html";
+            WriteFile(_target, relativePath, "old");
+            File.SetAttributes(Path.Combine(_target, relativePath), FileAttributes.ReadOnly);
+
+            PortableUpdateApplier.CleanupLeftoverBackups(_target);
+
+            Assert.Empty(Directory.GetDirectories(_target, PortableUpdateApplier.BackupDirectoryPrefix + "*"));
         }
 
 

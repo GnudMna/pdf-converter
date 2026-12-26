@@ -316,18 +316,33 @@ namespace PdfConverter.Services
         /// フォルダーを中身ごと削除する (削除できなくても例外は送出しない)
         /// </summary>
         /// <param name="directory">削除するフォルダー</param>
+        /// <remarks>読み取り専用のファイルは退避後も属性が残り、そのままでは削除できないため、先に属性を外す</remarks>
         private static void TryDeleteDirectory(string directory)
         {
             try
             {
                 if (Directory.Exists(directory))
                 {
+                    ClearReadOnlyAttributes(directory);
                     Directory.Delete(directory, recursive: true);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 ApplicationLogger.Warning("Update", $"Failed to delete a portable update backup: {directory}", ex);
+            }
+        }
+
+        /// <summary>
+        /// フォルダー内のすべてのファイルの読み取り専用属性を外す (リンクの先はたどらない)
+        /// </summary>
+        /// <param name="directory">対象のフォルダー</param>
+        private static void ClearReadOnlyAttributes(string directory)
+        {
+            var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            foreach (FileInfo file in new DirectoryInfo(directory).EnumerateFiles("*", options))
+            {
+                file.IsReadOnly = false;
             }
         }
     }

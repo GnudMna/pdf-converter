@@ -83,6 +83,35 @@ namespace PdfConverter.Tests.Services
         }
 
         /// <summary>
+        /// 読み取り専用の既存ファイルを上書きしても、退避フォルダーとステージングディレクトリを残さないことを検証する
+        /// </summary>
+        [Fact]
+        public void Commit_ReadOnlyExistingFile_OverwritesAndLeavesNoWorkDirectories()
+        {
+            string outputDirectory = PdfTestAssetFactory.CreateTempOutputDirectory();
+            string existingPath = Path.Combine(outputDirectory, "a.txt");
+            File.WriteAllText(existingPath, "old");
+            File.SetAttributes(existingPath, FileAttributes.ReadOnly);
+
+            try
+            {
+                using (StagedFileCommitter committer = StagedFileCommitter.Create(outputDirectory))
+                {
+                    File.WriteAllText(Path.Combine(committer.StagingDirectory, "a.txt"), "new-a");
+                    committer.Commit(new[] { "a.txt" });
+                }
+
+                Assert.Equal("new-a", File.ReadAllText(existingPath));
+                Assert.Empty(Directory.GetDirectories(outputDirectory));
+            }
+            finally
+            {
+                ClearReadOnlyAttributes(outputDirectory);
+                PdfTestAssetFactory.DeleteDirectoryIfExists(outputDirectory);
+            }
+        }
+
+        /// <summary>
         /// 反映が途中で失敗した場合、配置済みのファイルを削除して既存ファイルを元に戻すことを検証する
         /// </summary>
         [Fact]
@@ -372,6 +401,34 @@ namespace PdfConverter.Tests.Services
         }
 
         /// <summary>
+        /// 読み取り専用のファイルが残る古いステージングディレクトリも削除することを検証する
+        /// </summary>
+        [Fact]
+        public void TryDeleteStaleStagingDirectories_ReadOnlyFile_DeletesDirectory()
+        {
+            string outputDirectory = PdfTestAssetFactory.CreateTempOutputDirectory();
+            string staleDirectory = Path.Combine(outputDirectory, StagedFileCommitter.StagingDirectoryPrefix + Guid.NewGuid().ToString("N"));
+            string readOnlyPath = Path.Combine(staleDirectory, "page_1.png.bak");
+            DateTime now = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc);
+            Directory.CreateDirectory(staleDirectory);
+            File.WriteAllText(readOnlyPath, "x");
+            File.SetAttributes(readOnlyPath, FileAttributes.ReadOnly);
+            Directory.SetLastWriteTimeUtc(staleDirectory, now.AddDays(-2));
+
+            try
+            {
+                StagedFileCommitter.TryDeleteStaleStagingDirectories(outputDirectory, TimeSpan.FromHours(24), now);
+
+                Assert.False(Directory.Exists(staleDirectory));
+            }
+            finally
+            {
+                ClearReadOnlyAttributes(outputDirectory);
+                PdfTestAssetFactory.DeleteDirectoryIfExists(outputDirectory);
+            }
+        }
+
+        /// <summary>
         /// 保存先フォルダーが存在しない場合は何もせず例外も送出しないことを検証する
         /// </summary>
         [Fact]
@@ -382,6 +439,22 @@ namespace PdfConverter.Tests.Services
             StagedFileCommitter.TryDeleteStaleStagingDirectories(missingDirectory, TimeSpan.FromHours(24));
 
             Assert.False(Directory.Exists(missingDirectory));
+        }
+
+
+        /********************************************************************************/
+        /*                             プライベートメソッド                             */
+        /********************************************************************************/
+        /// <summary>
+        /// テストが失敗しても後片付けできるよう、フォルダー内の読み取り専用属性を外す
+        /// </summary>
+        /// <param name="directoryPath">対象フォルダー</param>
+        private static void ClearReadOnlyAttributes(string directoryPath)
+        {
+            foreach (string filePath in Directory.GetFiles(directoryPath, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
+            {
+                File.SetAttributes(filePath, FileAttributes.Normal);
+            }
         }
     }
 }

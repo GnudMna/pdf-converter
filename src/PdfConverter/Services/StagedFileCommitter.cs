@@ -180,11 +180,11 @@ namespace PdfConverter.Services
             }
 
             _disposed = true;
-            PdfConverterTempDirectory.TryDeleteDirectory(StagingDirectory);
+            TryDeleteWorkDirectory(StagingDirectory);
 
             if (_committed)
             {
-                PdfConverterTempDirectory.TryDeleteDirectory(BackupDirectory);
+                TryDeleteWorkDirectory(BackupDirectory);
                 return;
             }
 
@@ -226,7 +226,7 @@ namespace PdfConverter.Services
                         continue;
                     }
 
-                    PdfConverterTempDirectory.TryDeleteDirectory(directoryPath);
+                    TryDeleteWorkDirectory(directoryPath);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -248,6 +248,33 @@ namespace PdfConverter.Services
         {
             return name.StartsWith(StagingDirectoryPrefix, StringComparison.Ordinal)
                 && Guid.TryParseExact(name.AsSpan(StagingDirectoryPrefix.Length), "N", out _);
+        }
+
+        /// <summary>
+        /// ステージングディレクトリや退避フォルダーを中のファイルごと削除する (削除できなくても例外は送出しない)
+        /// </summary>
+        /// <param name="directoryPath">対象ディレクトリの絶対パス</param>
+        /// <remarks>
+        /// 読み取り専用の既存ファイルを退避すると属性も引き継がれ、そのままでは削除できないため、先に属性を外す
+        /// </remarks>
+        private static void TryDeleteWorkDirectory(string directoryPath)
+        {
+            try
+            {
+                if (Directory.Exists(directoryPath))
+                {
+                    foreach (FileInfo file in new DirectoryInfo(directoryPath).EnumerateFiles())
+                    {
+                        file.IsReadOnly = false;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 外せなかった場合も削除は試み、失敗は削除側でログに残す
+            }
+
+            PdfConverterTempDirectory.TryDeleteDirectory(directoryPath);
         }
 
         /// <summary>
