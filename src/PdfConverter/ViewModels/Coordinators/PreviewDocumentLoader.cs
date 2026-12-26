@@ -89,14 +89,17 @@ namespace PdfConverter.ViewModels.Coordinators
             CancellationToken cancellationToken)
         {
             bool isWordDocument = DocumentFileHelper.IsWordFile(sourcePath);
-            if (isWordDocument)
-            {
-                CoordinatorHelpers.ReportWordToPdfConversionProgress(host);
-            }
-
             try
             {
-                string pdfPath = await _documentPdfSourceService.GetPdfPathAsync(sourcePath, cancellationToken);
+                Task<string> pdfPathTask = _documentPdfSourceService.GetPdfPathAsync(sourcePath, cancellationToken);
+
+                // 変換済みの PDF を再利用する場合は即座に完了するため、変換中とは表示しない
+                if (isWordDocument && !pdfPathTask.IsCompleted)
+                {
+                    CoordinatorHelpers.ReportWordToPdfConversionProgress(host);
+                }
+
+                string pdfPath = await pdfPathTask;
                 cancellationToken.ThrowIfCancellationRequested();
 
                 if (!_operations.IsCurrent(operationGeneration))

@@ -38,6 +38,52 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
         }
 
         /// <summary>
+        /// 遅延前に完了した場合でも、実態と合わなくなる表示は完了メッセージに置き換えることを検証する
+        /// </summary>
+        [Theory]
+        [InlineData(StatusKind.Progress)]
+        [InlineData(StatusKind.Warning)]
+        [InlineData(StatusKind.Error)]
+        public void CompleteSuccess_BeforeActivation_ReplacesStaleStatus(StatusKind staleKind)
+        {
+            var host = new TestMainViewModelHost
+            {
+                StatusMessage = "以前の表示",
+                StatusKind = staleKind,
+            };
+            using (var feedback = CreateFeedback(host, () => true))
+            {
+                feedback.CompleteSuccess("完了しました。");
+            }
+
+            Assert.False(host.IsBusy);
+            Assert.Equal("完了しました。", host.StatusMessage);
+            Assert.Equal(StatusKind.Success, host.StatusKind);
+        }
+
+        /// <summary>
+        /// 警告・エラーを残す指定では、遅延前の完了で処理中の表示だけを置き換えることを検証する
+        /// </summary>
+        [Theory]
+        [InlineData(StatusKind.Progress, "完了しました。")]
+        [InlineData(StatusKind.Warning, "以前の表示")]
+        [InlineData(StatusKind.Error, "以前の表示")]
+        public void CompleteSuccess_WhenKeepingNotices_ReplacesOnlyProgress(StatusKind staleKind, string expectedMessage)
+        {
+            var host = new TestMainViewModelHost
+            {
+                StatusMessage = "以前の表示",
+                StatusKind = staleKind,
+            };
+            using (var feedback = CreateFeedback(host, () => true))
+            {
+                feedback.CompleteSuccess("完了しました。", keepNotices: true);
+            }
+
+            Assert.Equal(expectedMessage, host.StatusMessage);
+        }
+
+        /// <summary>
         /// 遅延後に完了した場合は処理中 UI を解除し、成功ステータスを表示することを検証する
         /// </summary>
         [Fact]

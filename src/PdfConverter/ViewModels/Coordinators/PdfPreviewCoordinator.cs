@@ -148,6 +148,17 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <returns>非同期操作のタスク</returns>
         public Task RefreshIfLoadedAsync(IPreviewCoordinatorHost host)
         {
+            return RefreshAsync(host, isAutomatic: false);
+        }
+
+        /// <summary>
+        /// PDF が読み込み済みのとき、現在の解像度設定でプレビューを再生成する
+        /// </summary>
+        /// <param name="host">メインビューモデル</param>
+        /// <param name="isAutomatic">利用者の操作を受けない自動の再描画かどうか (警告・エラーの表示を残す)</param>
+        /// <returns>非同期操作のタスク</returns>
+        private Task RefreshAsync(IPreviewCoordinatorHost host, bool isAutomatic)
+        {
             if (string.IsNullOrEmpty(host.FilePath))
             {
                 return Task.CompletedTask;
@@ -171,7 +182,7 @@ namespace PdfConverter.ViewModels.Coordinators
             }
 
             long operationGeneration = BeginPreviewOperation(host);
-            return ConvertAsync(host, operationGeneration, showFieldValidation: false, manageBusyState: true, useDisplayedPage: true);
+            return ConvertAsync(host, operationGeneration, showFieldValidation: false, manageBusyState: true, useDisplayedPage: true, keepNotices: isAutomatic);
         }
 
         /// <summary>
@@ -193,7 +204,7 @@ namespace PdfConverter.ViewModels.Coordinators
             }
 
             _isRefreshRequestedDuringExclusiveOperation = false;
-            RequestRefreshIfLoaded(host);
+            _operations.Track(RefreshAsync(host, isAutomatic: true));
         }
 
         /// <summary>
@@ -473,13 +484,15 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <param name="showFieldValidation">入力欄の検証メッセージを表示するかどうか</param>
         /// <param name="manageBusyState">処理中フラグとキャンセルソースのライフサイクルをこのメソッドで管理するかどうか</param>
         /// <param name="useDisplayedPage">入力欄ではなく、描画に成功済みのページを再描画するかどうか (未描画の場合は入力値を使う)</param>
+        /// <param name="keepNotices">短時間で完了した場合に、警告・エラーの表示を残すかどうか</param>
         /// <returns>非同期操作のタスク</returns>
         private async Task ConvertAsync(
             IPreviewCoordinatorHost host,
             long operationGeneration,
             bool showFieldValidation = false,
             bool manageBusyState = true,
-            bool useDisplayedPage = false)
+            bool useDisplayedPage = false,
+            bool keepNotices = false)
         {
             if (string.IsNullOrEmpty(host.FilePath))
             {
@@ -566,7 +579,7 @@ namespace PdfConverter.ViewModels.Coordinators
                 host.DisplayedPageNumber = page.PageNumber;
                 if (manageBusyState)
                 {
-                    uiFeedback?.CompleteSuccess();
+                    uiFeedback?.CompleteSuccess(keepNotices: keepNotices);
                 }
                 else
                 {
@@ -654,7 +667,7 @@ namespace PdfConverter.ViewModels.Coordinators
                 return;
             }
 
-            await RefreshIfLoadedAsync(host);
+            await RefreshAsync(host, isAutomatic: true);
         }
     }
 }

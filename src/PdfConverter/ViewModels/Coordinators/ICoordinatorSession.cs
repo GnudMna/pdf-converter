@@ -24,6 +24,9 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <summary>プログレスバーを表示するかどうか</summary>
         bool IsProgressBarVisible { get; set; }
 
+        /// <summary>ステータスバーの表示種類</summary>
+        StatusKind StatusKind { get; }
+
 
         /********************************************************************************/
         /*                                 抽象メソッド                                 */

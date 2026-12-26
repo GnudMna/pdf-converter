@@ -299,6 +299,104 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
         }
 
         /// <summary>
+        /// 変換済みの Word 文書のページ移動では、変換中の表示を出さないことを検証する
+        /// </summary>
+        [Fact]
+        public async Task GoToNextPageAsync_WhenWordPdfIsCached_DoesNotReportConversion()
+        {
+            var coordinator = CreateCoordinator(out var pdf);
+            var host = CreateLoadedHost();
+            string pdfPath = host.FilePath;
+            host.FilePath = Path.ChangeExtension(pdfPath, ".docx");
+            host.PageCount = 2;
+            host.StatusMessage = "初期状態";
+            System.Windows.Media.Imaging.BitmapSource previewBitmap = null;
+            StaTestHelper.Run(() => previewBitmap = BitmapTestHelper.CreateBitmap());
+            SetupPreview(pdf, CreatePreview(previewBitmap));
+
+            try
+            {
+                await coordinator.GoToNextPageAsync(host);
+
+                Assert.Equal("2", host.PageNumber);
+                Assert.Equal("初期状態", host.StatusMessage);
+            }
+            finally
+            {
+                File.Delete(pdfPath);
+            }
+        }
+
+        /// <summary>
+        /// 未変換の Word 文書では、変換の完了を待つ間に変換中と表示することを検証する
+        /// </summary>
+        [Fact]
+        public async Task GoToNextPageAsync_WhenWordPdfIsNotReady_ReportsConversion()
+        {
+            var pdf = new Mock<IPdfConversionService>();
+            var documentPdfSource = DocumentPdfSourceTestHelper.CreatePassthrough();
+            var conversionGate = new TaskCompletionSource<string>();
+            documentPdfSource.Setup(d => d.GetPdfPathAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Returns(conversionGate.Task);
+            var coordinator = new PdfPreviewCoordinator(pdf.Object, documentPdfSource.Object);
+            var host = CreateLoadedHost();
+            string pdfPath = host.FilePath;
+            host.FilePath = Path.ChangeExtension(pdfPath, ".docx");
+            host.PageCount = 2;
+            System.Windows.Media.Imaging.BitmapSource previewBitmap = null;
+            StaTestHelper.Run(() => previewBitmap = BitmapTestHelper.CreateBitmap());
+            SetupPreview(pdf, CreatePreview(previewBitmap));
+
+            try
+            {
+                Task navigationTask = coordinator.GoToNextPageAsync(host);
+
+                Assert.Equal(CoordinatorHelpers.WordToPdfConversionStatusMessage, host.StatusMessage);
+
+                conversionGate.SetResult(pdfPath);
+                await navigationTask;
+
+                Assert.Equal(StatusKind.Success, host.StatusKind);
+            }
+            finally
+            {
+                File.Delete(pdfPath);
+            }
+        }
+
+        /// <summary>
+        /// 保存後に再開した再描画では、保存のエラー表示を残すことを検証する
+        /// </summary>
+        [Fact]
+        public async Task ResumeDeferredRefresh_AfterFailedSave_KeepsErrorStatus()
+        {
+            var coordinator = CreateCoordinator(out var pdf);
+            var host = CreateLoadedHost();
+            System.Windows.Media.Imaging.BitmapSource previewBitmap = null;
+            StaTestHelper.Run(() => previewBitmap = BitmapTestHelper.CreateBitmap());
+            SetupPreview(pdf, CreatePreview(previewBitmap));
+
+            try
+            {
+                host.IsSaving = true;
+                await coordinator.RefreshIfLoadedAsync(host);
+                host.SetStatus("保存に失敗しました。", StatusKind.Error);
+                host.IsSaving = false;
+
+                coordinator.ResumeDeferredRefresh(host);
+                await WaitForAsyncOperations();
+
+                Assert.Same(previewBitmap, host.PreviewImage);
+                Assert.Equal("保存に失敗しました。", host.StatusMessage);
+                Assert.Equal(StatusKind.Error, host.StatusKind);
+            }
+            finally
+            {
+                File.Delete(host.FilePath);
+            }
+        }
+
+        /// <summary>
         /// プレビュー切り替えが遅い場合のみ処理中 UI を出すことを検証する
         /// </summary>
         [Fact]
@@ -892,6 +990,39 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
                 await Task.Delay(PdfPreviewCoordinator.ViewportRefreshDelayMilliseconds + 300, cancellationToken: TestContext.Current.CancellationToken);
 
                 VerifyPreviewRendered(pdf, 64, 64, Times.Once());
+            }
+            finally
+            {
+                File.Delete(host.FilePath);
+            }
+        }
+
+        /// <summary>
+        /// 表示領域の拡大による再描画では、保存のエラー表示を残すことを検証する
+        /// </summary>
+        [Fact]
+        public async Task NotifyPreviewViewportChanged_WithErrorStatus_KeepsErrorStatus()
+        {
+            var coordinator = CreateCoordinator(out var pdf);
+            var host = CreateLoadedHost();
+            host.PreviewViewportPixelWidth = 8;
+            host.PreviewViewportPixelHeight = 8;
+            System.Windows.Media.Imaging.BitmapSource bitmap = null;
+            StaTestHelper.Run(() => bitmap = BitmapTestHelper.CreateBitmap());
+            SetupPreview(pdf, new PdfPagePreview(bitmap, 100, 100));
+
+            try
+            {
+                await coordinator.GoToPageAsync(host);
+                host.SetStatus("保存に失敗しました。", StatusKind.Error);
+                host.PreviewViewportPixelWidth = 64;
+                host.PreviewViewportPixelHeight = 64;
+                coordinator.NotifyPreviewViewportChanged(host);
+                await Task.Delay(PdfPreviewCoordinator.ViewportRefreshDelayMilliseconds + 300, cancellationToken: TestContext.Current.CancellationToken);
+
+                VerifyPreviewRendered(pdf, 64, 64, Times.Once());
+                Assert.Equal("保存に失敗しました。", host.StatusMessage);
+                Assert.Equal(StatusKind.Error, host.StatusKind);
             }
             finally
             {
