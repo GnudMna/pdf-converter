@@ -218,18 +218,6 @@ namespace PdfConverter.ViewModels.Coordinators
                     return;
                 }
 
-                if (File.Exists(destinationPath)
-                    && !_dialogService.ShowYesNo(
-                        $"以下のファイルは既に存在します。上書きしますか？\n\n{Path.GetFileName(destinationPath)}",
-                        "上書きの確認",
-                        DialogIcon.Warning,
-                        "上書きする",
-                        "キャンセル"))
-                {
-                    host.SetStatus("PDF の保存がキャンセルされました。", StatusKind.Info);
-                    return;
-                }
-
                 // 大きな PDF やネットワークドライブへの保存で UI スレッドを塞がないよう、コピーはスレッドプールで行う
                 // 失敗・キャンセル時に既存ファイルを壊さないよう、一時ファイルへ書き出してから置き換える
                 await _pendingSaveTracker.Track(

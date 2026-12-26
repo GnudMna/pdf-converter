@@ -85,6 +85,7 @@ namespace PdfConverter.Services
                 Filter = "PDF ファイル (*.pdf)|*.pdf",
                 FileName = suggestedFileName,
                 DefaultExt = ".pdf",
+                OverwritePrompt = true,
             };
 
             return dialog.ShowDialog() == true ? dialog.FileName : null;

@@ -456,10 +456,10 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
         }
 
         /// <summary>
-        /// 上書き確認でキャンセルされた場合にファイルが更新されないことを検証する
+        /// 保存ダイアログで既存のファイルを選んだ場合に、重ねて確認せず上書きすることを検証する
         /// </summary>
         [Fact]
-        public async Task SavePdfAsync_OverwriteDeclined_DoesNotCopy()
+        public async Task SavePdfAsync_ExistingDestination_OverwritesWithoutSecondConfirmation()
         {
             string tempDir = CreateTempDirectory();
             string sourcePdf = Path.Combine(tempDir, "source.pdf");
@@ -471,13 +471,6 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
             documentPdfSource.Setup(d => d.GetPdfPathAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(sourcePdf);
             dialog.Setup(d => d.ShowSavePdfFileDialog("sample.pdf")).Returns(destinationPdf);
-            dialog.Setup(d => d.ShowYesNo(
-                    It.IsAny<string>(),
-                    It.IsAny<string>(),
-                    It.IsAny<DialogIcon>(),
-                    It.IsAny<string>(),
-                    It.IsAny<string>()))
-                .Returns(false);
 
             var host = new TestMainViewModelHost
             {
@@ -487,9 +480,16 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
 
             await coordinator.SavePdfAsync(host);
 
-            Assert.Equal("existing-content", File.ReadAllText(destinationPdf));
-            Assert.Contains("キャンセル", host.StatusMessage);
-            Assert.False(host.IsBusy);
+            Assert.Equal("new-content", File.ReadAllText(destinationPdf));
+            Assert.Equal(StatusKind.Success, host.StatusKind);
+            dialog.Verify(
+                d => d.ShowYesNo(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<DialogIcon>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>()),
+                Times.Never);
             Directory.Delete(tempDir, recursive: true);
         }
 
