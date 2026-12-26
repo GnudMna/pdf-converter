@@ -129,6 +129,8 @@ namespace PdfConverter.ViewModels.Coordinators
             // 前のファイルのページ数を残すと、読み込み中の操作がそれを根拠に読み込みを取り消してしまう
             host.PageCount = 0;
             host.DisplayedPageNumber = 0;
+            // 読み込みの中止や描画の失敗の後に、前のファイルの画像を表示・コピーできないようにする
+            host.PreviewImage = null;
             _operations.MarkLoading(operationGeneration);
             _isRefreshRequestedDuringLoad = false;
             _isRefreshRequestedDuringExclusiveOperation = false;
@@ -408,6 +410,14 @@ namespace PdfConverter.ViewModels.Coordinators
                 }
                 catch (Exception ex) when (CancellationExceptionHelper.IsOrContainsCancellation(ex))
                 {
+                    // 新しい操作に取り消された場合は、状態をその操作に任せる
+                    if (_operations.IsCurrent(operationGeneration))
+                    {
+                        // 読み込み済みのパスを残すと、同じファイルを指定し直しても読み込まれない
+                        PreviewDocumentLoader.ClearLoadedDocument(host);
+                        host.SetStatus("ファイルの読み込みをキャンセルしました。", StatusKind.Info);
+                    }
+
                     return;
                 }
                 catch (Exception ex)

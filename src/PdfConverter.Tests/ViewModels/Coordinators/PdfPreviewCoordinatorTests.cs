@@ -490,6 +490,96 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
         }
 
         /// <summary>
+        /// 読み込みを中止した場合と 1 ページ目の描画に失敗した場合に、前の文書のプレビューが残らないことを検証する
+        /// </summary>
+        /// <param name="cancelDuringPageCount"><c>true</c>: ページ数の取得中に中止する / <c>false</c>: 描画に失敗する</param>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task LoadFromPath_LoadNotCompleted_ClearsPreviousPreviewImage(bool cancelDuringPageCount)
+        {
+            var coordinator = CreateCoordinator(out var pdf);
+            string path = CreateTempPdfPath();
+            System.Windows.Media.Imaging.BitmapSource previousBitmap = null;
+            StaTestHelper.Run(() => previousBitmap = BitmapTestHelper.CreateBitmap());
+            var host = new TestMainViewModelHost
+            {
+                FilePath = path,
+                PageCount = 3,
+                PageNumber = "1",
+                PreviewImage = previousBitmap,
+                ResolutionMode = Models.ResolutionMode.Width,
+                ResolutionValue = "1080",
+            };
+
+            if (cancelDuringPageCount)
+            {
+                pdf.Setup(p => p.GetPdfPageCountAsync(path, It.IsAny<CancellationToken>()))
+                    .ThrowsAsync(new OperationCanceledException());
+            }
+            else
+            {
+                pdf.Setup(p => p.GetPdfPageCountAsync(path, It.IsAny<CancellationToken>())).ReturnsAsync(3);
+                pdf.Setup(p => p.RenderPdfPagePreviewAsync(
+                        path,
+                        It.IsAny<int>(),
+                        It.IsAny<Models.ResolutionMode>(),
+                        It.IsAny<double>(),
+                        It.IsAny<bool>(),
+                        It.IsAny<int>(),
+                        It.IsAny<int>(),
+                        It.IsAny<CancellationToken>()))
+                    .ThrowsAsync(new InvalidOperationException("render failed"));
+            }
+
+            try
+            {
+                coordinator.LoadFromPath(host, forceReload: true);
+                await WaitForAsyncOperations();
+
+                Assert.Null(host.PreviewImage);
+                Assert.False(host.IsBusy);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        /// <summary>
+        /// ページ数の取得中に読み込みを中止した場合は、状態をリセットして中止を表示し、同じファイルを読み込み直せることを検証する
+        /// </summary>
+        [Fact]
+        public async Task LoadFromPath_CancelledDuringPageCount_ResetsStateAndAllowsReload()
+        {
+            var coordinator = CreateCoordinator(out var pdf);
+            string path = CreateTempPdfPath();
+            var host = new TestMainViewModelHost { FilePath = path };
+            pdf.Setup(p => p.GetPdfPageCountAsync(path, It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new OperationCanceledException());
+
+            try
+            {
+                coordinator.LoadFromPath(host);
+                await WaitForAsyncOperations();
+
+                Assert.Null(host.LoadedFilePath);
+                Assert.Equal(0, host.PageCount);
+                Assert.Equal("ファイルの読み込みをキャンセルしました。", host.StatusMessage);
+                Assert.Equal(StatusKind.Info, host.StatusKind);
+
+                coordinator.LoadFromPath(host);
+                await WaitForAsyncOperations();
+
+                pdf.Verify(p => p.GetPdfPageCountAsync(path, It.IsAny<CancellationToken>()), Times.Exactly(2));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        /// <summary>
         /// 保存中に出力設定を変えても再描画で保存を取り消さず、保存の完了後に 1 回だけ再描画することを検証する
         /// </summary>
         [Fact]

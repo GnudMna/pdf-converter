@@ -188,6 +188,7 @@ namespace PdfConverter.ViewModels
                     return;
                 }
 
+                OnPropertyChanged(nameof(PageIndicator));
                 RaiseNavigationCanExecuteChanged();
             }
         }
@@ -203,9 +204,15 @@ namespace PdfConverter.ViewModels
                     return "ファイルを選択してください";
                 }
 
-                return PageCount > 0
-                    ? $"{CurrentPreviewPage}/{PageCount} ページ"
-                    : "ページ数を読み込んでいます...";
+                if (PageCount > 0)
+                {
+                    return $"{CurrentPreviewPage}/{PageCount} ページ";
+                }
+
+                // 読み込みの中止・失敗の後は処理中ではないため、読み込み中と表示しない
+                return IsBusy
+                    ? "ページ数を読み込んでいます..."
+                    : "ファイルが読み込まれていません";
             }
         }
 
