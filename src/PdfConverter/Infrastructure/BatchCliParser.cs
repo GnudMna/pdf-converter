@@ -109,7 +109,8 @@ namespace PdfConverter.Infrastructure
   --pages, -p <範囲>        出力ページ (例: 1-3,5。8- で 8 ページ目から最終ページまで)。省略時は全ページ
   --format, -f <形式>       png / jpeg / bmp (省略時は保存済み設定)
   --resolution-mode <方式>  default / width / height / dpi (省略時は保存済み設定)
-  --resolution, -r <数値>   解像度の数値 (省略時は保存済み設定)
+  --resolution, -r <数値>   解像度の数値 (省略時は保存済み設定。保存済みと異なる方式を
+                            指定した場合は、その方式の既定値: 幅 1080 / 高さ 1920 / DPI 150)
   --transparent             透明度を保持 (PNG のみ有効)
   --no-transparent          白背景に合成して出力
   --jpeg-quality <1-100>    JPEG の品質 (省略時は保存済み設定。JPEG のみ有効)

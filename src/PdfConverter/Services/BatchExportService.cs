@@ -187,7 +187,7 @@ namespace PdfConverter.Services
         {
             OutputImageFormat format = options.Format ?? _imageExportSettings.OutputImageFormat;
             ResolutionMode resolutionMode = options.ResolutionMode ?? _imageExportSettings.ResolutionMode;
-            string resolutionValue = options.ResolutionValue ?? _imageExportSettings.ResolutionValue;
+            string resolutionValue = options.ResolutionValue ?? ResolveOmittedResolutionValue(resolutionMode);
             bool preserveTransparency = options.PreserveTransparency
                 ?? ImageExportSettings.ResolvePreserveTransparency(format, _imageExportSettings.PreserveTransparency);
             int jpegQuality = options.JpegQuality ?? JpegQuality.Resolve(_imageExportSettings.JpegQuality);
@@ -316,6 +316,19 @@ namespace PdfConverter.Services
             {
                 throw new IOException($"出力先に既存ファイルがあります: {existingFile} (--overwrite で上書きできます)");
             }
+        }
+
+        /// <summary>
+        /// <c>--resolution</c> を省略した場合の解像度の数値を決める<br/>
+        /// 保存済みの数値は保存済みの方式の値なので、別の方式には使わず、その方式の既定値にする
+        /// </summary>
+        /// <param name="mode">使用する解像度の指定方法</param>
+        /// <returns>解像度の数値</returns>
+        private string ResolveOmittedResolutionValue(ResolutionMode mode)
+        {
+            return mode == _imageExportSettings.ResolutionMode
+                ? _imageExportSettings.ResolutionValue
+                : ResolutionValueParser.GetDefaultValue(mode);
         }
 
         /// <summary>PDF 出力先パスを解決する</summary>

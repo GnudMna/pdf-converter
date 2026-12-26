@@ -72,7 +72,7 @@
 | `--pages`, `-p <範囲>` | 出力するページ (例: `1-3,5`。`5-` で 5 ページ目から最終ページまで)。省略時は全ページ |
 | `--format`, `-f <形式>` | `png` / `jpeg` (`jpg` も可) / `bmp`。省略時は画面で保存した設定 |
 | `--resolution-mode <方式>` | `width` (幅 px) / `height` (高さ px) / `dpi` / `default` (PDF のページサイズのまま。72 DPI 相当で、画面には無い選択肢)。省略時は画面で保存した設定 |
-| `--resolution`, `-r <数値>` | 解像度の数値 (`--resolution-mode` の幅・高さ・DPI)。省略時は画面で保存した設定 |
+| `--resolution`, `-r <数値>` | 解像度の数値 (`--resolution-mode` の幅・高さ・DPI)。省略時は画面で保存した設定。画面で保存した方式と異なる `--resolution-mode` を指定した場合は、その方式の既定値 (幅 1080 / 高さ 1920 / DPI 150) |
 | `--jpeg-quality <1-100>` | JPEG の品質。出力形式が JPEG のときのみ有効で、`--format` に JPEG 以外を指定すると引数エラーになる。省略時は画面で保存した設定 (既定は 90) |
 | `--transparent` | 透明度を保持する (PNG のみ。`--format` に PNG 以外を指定すると引数エラーになる) |
 | `--no-transparent` | 白背景で合成する |
