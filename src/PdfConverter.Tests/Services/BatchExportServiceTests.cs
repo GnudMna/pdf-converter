@@ -747,6 +747,75 @@ namespace PdfConverter.Tests.Services
             Assert.False(Directory.Exists(outputDir));
         }
 
+        /// <summary>
+        /// 不正な --resolution は、文書を変換せずに引数エラーの終了コードを返すことを検証する
+        /// </summary>
+        [Theory]
+        [InlineData(null, "abc")]
+        [InlineData(null, "0")]
+        [InlineData(null, "")]
+        [InlineData(ResolutionMode.Dpi, "1201")]
+        [InlineData(ResolutionMode.Height, "30001")]
+        public async Task RunAsync_InvalidResolution_ReturnsInvalidArgumentsWithoutConversion(
+            ResolutionMode? modeOption,
+            string valueOption)
+        {
+            string outputDir = Path.Combine(CreateTempDirectory(), "out");
+            var documentService = new Mock<IDocumentPdfSourceService>(MockBehavior.Strict);
+            var service = CreateService(documentPdfSourceService: documentService.Object);
+            var options = new BatchCliOptions
+            {
+                OutputPath = outputDir,
+                ResolutionMode = modeOption,
+                ResolutionValue = valueOption,
+                Quiet = true,
+            };
+            options.InputFiles.Add(CreateTempWordPath());
+
+            int exitCode = await service.RunAsync(options, cancellationToken: TestContext.Current.CancellationToken);
+
+            Assert.Equal(BatchCliParser.InvalidArgumentsExitCode, exitCode);
+            Assert.False(Directory.Exists(outputDir));
+        }
+
+        /// <summary>
+        /// 解像度の数値を使わない PDF 出力と方式 default では、不正な --resolution を無視して成功することを検証する
+        /// </summary>
+        [Theory]
+        [InlineData(true, null)]
+        [InlineData(false, ResolutionMode.Default)]
+        public async Task RunAsync_UnusedInvalidResolution_ReturnsSuccess(bool exportPdfOnly, ResolutionMode? modeOption)
+        {
+            string outputDir = CreateTempDirectory();
+            string wordPath = CreateTempWordPath();
+            string pdfPath = CreateTempPdfPath();
+            var pdfService = new Mock<IPdfConversionService>();
+            pdfService
+                .Setup(s => s.GetPdfPageCountAsync(pdfPath, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(1);
+
+            var documentService = new Mock<IDocumentPdfSourceService>();
+            documentService
+                .Setup(s => s.GetPdfPathAsync(wordPath, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(pdfPath);
+
+            var service = CreateService(pdfService.Object, documentService.Object);
+            var options = new BatchCliOptions
+            {
+                OutputPath = outputDir,
+                ExportPdfOnly = exportPdfOnly,
+                ResolutionMode = modeOption,
+                ResolutionValue = "abc",
+                Quiet = true,
+            };
+            options.InputFiles.Add(wordPath);
+
+            int exitCode = await service.RunAsync(options, cancellationToken: TestContext.Current.CancellationToken);
+
+            Assert.Equal(BatchCliParser.SuccessExitCode, exitCode);
+            documentService.Verify(s => s.GetPdfPathAsync(wordPath, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
 
         /********************************************************************************/
         /*                             プライベートメソッド                             */

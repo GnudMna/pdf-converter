@@ -413,6 +413,27 @@ namespace PdfConverter.Tests.Infrastructure
         }
 
         /// <summary>
+        /// 書式が不正な --pages は引数エラーになることを検証する
+        /// </summary>
+        [Theory]
+        [InlineData("abc")]
+        [InlineData("0")]
+        [InlineData("3-1")]
+        [InlineData("1-2-3")]
+        [InlineData(",")]
+        public void TryParse_InvalidPageRange_ReturnsError(string pageRange)
+        {
+            bool isBatch = BatchCliParser.TryParse(
+                new[] { "-o", @"C:\out", "--pages", pageRange, @"C:\docs\sample.docx" },
+                out BatchCliOptions options,
+                out string errorMessage);
+
+            Assert.True(isBatch);
+            Assert.Null(options);
+            Assert.Contains("--pages", errorMessage);
+        }
+
+        /// <summary>
         /// JPEG 形式の別名 jpg を受け付けることを検証する
         /// </summary>
         [Fact]

@@ -626,6 +626,20 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
                 return false;
             }
 
+            // 総ページ数を超えるかどうかは文書を開くまで分からないため、ここでは書式だけを検証する
+            if (!string.IsNullOrWhiteSpace(options.PageRange))
+            {
+                try
+                {
+                    PageRangeParser.ValidateFormat(options.PageRange);
+                }
+                catch (FormatException ex)
+                {
+                    errorMessage = $"--pages の指定が不正です: {options.PageRange} ({ex.Message})";
+                    return false;
+                }
+            }
+
             if (!options.ExportPdfOnly
                 && options.Format.HasValue
                 && options.PreserveTransparency == true

@@ -79,6 +79,19 @@ namespace PdfConverter.Services
                 return BatchCliParser.SuccessExitCode;
             }
 
+            // --resolution の妥当性は保存済みの方式にも依存するため解析時には判定できず、ここで入力の処理前に検証する
+            if (!options.ExportPdfOnly
+                && options.ResolutionValue != null
+                && !ResolutionValueParser.TryParse(
+                    options.ResolutionMode ?? _imageExportSettings.ResolutionMode,
+                    options.ResolutionValue,
+                    out _,
+                    out string? argumentError))
+            {
+                WriteError($"--resolution の指定が不正です: {options.ResolutionValue} ({argumentError})");
+                return BatchCliParser.InvalidArgumentsExitCode;
+            }
+
             bool hasFailure = false;
             var usedOutputNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
