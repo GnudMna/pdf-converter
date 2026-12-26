@@ -116,6 +116,7 @@ namespace PdfConverter.Tests.Services
         [InlineData(@"docs\..\..\outside.dll")]
         [InlineData(@"C:\Windows\notepad.exe")]
         [InlineData(@".update-backup-abc\old.dll")]
+        [InlineData(@".update-restore-abc\old.dll")]
         [InlineData(@"docs\")]
         public void ReadManifest_UnsafePath_Throws(string path)
         {

@@ -91,7 +91,7 @@ Coordinator は `MainViewModel` を直接参照せず、必要な状態だけを
 - 64 MB 以下の PDF はファイル全体をメモリにキャッシュする。それより大きい PDF は、PDFium が要求した範囲だけをファイルから読む
 - プレビューとページ数の取得では、直近に開いた文書を開いたまま再利用する
 - 保存はページ単位で並列化する (最大 4。PDF のサイズが大きいほど並列度を下げる)。PDFium の呼び出しは直列のため、並列で短縮されるのはビットマップ生成・エンコード・書き込みである。同時に描画する画素数の合計にも上限を設け、メモリ不足を防ぐ
-- 保存は全ページを保存先フォルダー内のステージングディレクトリ (`.pdfconverter-staging-<識別子>`) へ書き出してから、保存先へまとめて反映する。`%TEMP%` を経由しないため書き込みは 1 回で済み、反映は同一ボリューム内のリネームだけで行う。既存の同名ファイルはステージングディレクトリへ退避し、途中で失敗した場合は配置済みのファイルを消して既存のファイルを元に戻す。ステージングディレクトリは隠しフォルダーとして作り、成功・失敗・キャンセルのいずれでも削除する。プロセスの強制終了で残ったものは `%TEMP%` 側の `CleanupStaleEntries` からは見えないため、次回の保存時に同じ保存先で、GUID 形式の名前かつ 24 時間以上更新のないものを削除する
+- 保存は全ページを保存先フォルダー内のステージングディレクトリ (`.pdfconverter-staging-<識別子>`) へ書き出してから、保存先へまとめて反映する。`%TEMP%` を経由しないため書き込みは 1 回で済み、反映は同一ボリューム内のリネームだけで行う。既存の同名ファイルは別の退避フォルダー (`.pdfconverter-backup-<識別子>`) へ移し、途中で失敗した場合は配置済みのファイルを消して既存のファイルを元に戻す。元に戻せなかったファイルは退避フォルダーに残してエラーで場所を伝え、自動では削除しない。ステージングディレクトリは隠しフォルダーとして作り、成功・失敗・キャンセルのいずれでも削除する。プロセスの強制終了で残ったものは `%TEMP%` 側の `CleanupStaleEntries` からは見えないため、次回の保存時に同じ保存先で、GUID 形式の名前かつ 24 時間以上更新のないものを削除する
 - 内部の `await` はすべて `ConfigureAwait(false)` にし、PDF の解析やファイル書き込みを UI スレッドで実行しない
 - パスワード付き PDF は、パスワードが無い・誤っている場合に `PdfPasswordRequiredException` (`WasPasswordProvided` で未入力か誤りかを区別) を投げる。パスワードは `SetPdfPassword` で 1 ファイル分だけ保持し、パスの比較は大文字小文字を区別せず、別のファイルを指定した時点で破棄する。画面では `PdfPreviewCoordinator` がページ数の取得で例外を受けて `IDialogService.ShowPasswordDialog` で入力を求め、再試行する (キャンセルで読み込みを中止)。バッチ変換では `--password` の値を全入力ファイルに設定し、不足・不一致は `--password` の案内を付けて報告する
 
@@ -134,7 +134,7 @@ GitHub Release を直接参照する (`UpdateService.DefaultApiBaseUrl` / `Defau
 1. 旧版の `UpdateService` が zip と署名を検証し、`%TEMP%\PdfConverter\updates\<版>\portable\` に展開する (`PortableUpdatePackage.Extract`。展開先の外を指すエントリー・過大な展開・必要なファイルの欠けを拒否する)
 2. 展開した新しい版の `PDF Converter.exe` を `--apply-portable-update --target <アプリフォルダー> --wait-pid <旧版のプロセス ID>` で起動し、旧版は終了する。実行中の exe と DLL は自身で置き換えられないため、置き換えは新しい版が行う
 3. 新しい版の `App.OnStartup` は、設定や一時ファイルに触れる前にこの引数を見つけて `PortableUpdateCommand.Run` へ分岐する。旧版の終了と、同じフォルダーから動く `PDF Converter.exe` / `pdfconv.exe` の終了を待ち、`PortableUpdateApplier.TryApply` でファイルを置き換えてから、アプリフォルダーのアプリを起動し直す
-4. `TryApply` は、旧版と新しい版の `portable-manifest.txt` に載るファイルをアプリフォルダー内の `.update-backup-<識別子>\` へ移してから新しい版を複製する。失敗したら複製したファイルを消して元に戻す。成功したら退避フォルダーと、旧版にしか無いファイルで空になったフォルダーを消す。`UserData\` とマニフェストに無いファイル (利用者が置いたもの) には触れない。消せずに残った退避フォルダーは、次の起動時に削除する
+4. `TryApply` は、旧版と新しい版の `portable-manifest.txt` に載るファイルをアプリフォルダー内の `.update-restore-<識別子>\` へ移してから新しい版を複製する。失敗したら複製したファイルを消して元に戻す。成功するか元に戻せたら退避フォルダーを `.update-backup-<識別子>\` に改名して消し、成功した場合は旧版にしか無いファイルで空になったフォルダーも消す。`UserData\` とマニフェストに無いファイル (利用者が置いたもの) には触れない。消せずに残った `.update-backup-*` は、次の起動時に削除する。中のファイルが使用中で改名できず残った不要な `.update-restore-*` は、隣に `<フォルダー名>.discard` を置き、次の起動時に削除する。`.update-restore-*` は元のファイルが入っている可能性があるため、自動では削除しない (更新を取り消した後に起動する旧版は `.update-backup-*` を削除するため、名前を分けている)
 
 `--apply-portable-update` の引数は旧版が組み立てて新しい版が解釈するため、形式 (`PortableUpdateCommand.BuildArguments`) は版をまたいで変えない。
 
@@ -160,6 +160,6 @@ GitHub Release を直接参照する (`UpdateService.DefaultApiBaseUrl` / `Defau
 | ユーザー設定 (ポータブル版) | `<アプリフォルダー>\UserData\user.config` | `PortableSettingsProvider` |
 | 一時ファイル | `%TEMP%\PdfConverter\instance-<識別子>\` | `PdfConverterTempDirectory` |
 | 更新のダウンロード | `%TEMP%\PdfConverter\updates\<版>\` (ポータブル版の展開先は `portable\`) | `UpdateService` |
-| ポータブル版の更新の退避 | `<アプリフォルダー>\.update-backup-<識別子>\` | `PortableUpdateApplier` |
+| ポータブル版の更新の退避 | `<アプリフォルダー>\.update-restore-<識別子>\` (削除するときは `.update-backup-<識別子>\`) | `PortableUpdateApplier` |
 
 一時ファイルはプロセスごとのインスタンスディレクトリに作る。GUI とバッチ変換を同時に動かしても互いのファイルを消さないよう、インスタンスディレクトリ内のロックファイルを終了まで開き続け、使用中かどうかを判別している。

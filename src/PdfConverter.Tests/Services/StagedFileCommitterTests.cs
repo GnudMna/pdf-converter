@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using PdfConverter.Services;
@@ -113,6 +114,48 @@ namespace PdfConverter.Tests.Services
             }
             finally
             {
+                PdfTestAssetFactory.DeleteDirectoryIfExists(outputDirectory);
+            }
+        }
+
+        /// <summary>
+        /// 配置済みのファイルが開かれていて元に戻せない場合、破棄後も退避した既存ファイルを残して場所を伝えることを検証する
+        /// </summary>
+        [Fact]
+        public void Commit_RollbackFails_KeepsBackupAndReportsItsLocation()
+        {
+            string outputDirectory = PdfTestAssetFactory.CreateTempOutputDirectory();
+            string existingPath = Path.Combine(outputDirectory, "a.txt");
+            File.WriteAllText(existingPath, "keep-me");
+            FileStream lockingStream = null;
+
+            try
+            {
+                string backupDirectory;
+                using (StagedFileCommitter committer = StagedFileCommitter.Create(outputDirectory))
+                {
+                    backupDirectory = committer.BackupDirectory;
+                    File.WriteAllText(Path.Combine(committer.StagingDirectory, "a.txt"), "new-a");
+
+                    // 1 つ目の配置後、2 つ目へ進む前に配置済みのファイルを開いて、失敗と巻き戻しの失敗を起こす
+                    IEnumerable<string> FileNames()
+                    {
+                        yield return "a.txt";
+                        lockingStream = new FileStream(existingPath, FileMode.Open, FileAccess.Read, FileShare.None);
+                        yield return "missing.txt";
+                    }
+
+                    IOException exception = Assert.Throws<IOException>(() => committer.Commit(FileNames()));
+                    Assert.Contains(backupDirectory, exception.Message, StringComparison.Ordinal);
+                    Assert.IsType<FileNotFoundException>(exception.InnerException);
+                }
+
+                Assert.Equal("keep-me", File.ReadAllText(Path.Combine(backupDirectory, "a.txt")));
+                Assert.Equal(new[] { backupDirectory }, Directory.GetDirectories(outputDirectory));
+            }
+            finally
+            {
+                lockingStream?.Dispose();
                 PdfTestAssetFactory.DeleteDirectoryIfExists(outputDirectory);
             }
         }

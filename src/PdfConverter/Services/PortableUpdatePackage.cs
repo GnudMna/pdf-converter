@@ -183,7 +183,8 @@ namespace PdfConverter.Services
 
             string firstSegment = segments[0];
             return !string.Equals(firstSegment, PortableMode.DataDirectoryName, StringComparison.OrdinalIgnoreCase)
-                && !firstSegment.StartsWith(PortableUpdateApplier.BackupDirectoryPrefix, StringComparison.OrdinalIgnoreCase);
+                && !firstSegment.StartsWith(PortableUpdateApplier.BackupDirectoryPrefix, StringComparison.OrdinalIgnoreCase)
+                && !firstSegment.StartsWith(PortableUpdateApplier.RestoreDirectoryPrefix, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
