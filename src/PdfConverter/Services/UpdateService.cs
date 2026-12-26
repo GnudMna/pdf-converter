@@ -40,6 +40,9 @@ namespace PdfConverter.Services
         /// <summary>ポータブル版の zip を展開する作業フォルダー内のフォルダー名</summary>
         internal const string PortableStagingDirectoryName = "portable";
 
+        /// <summary>通信がタイムアウトしたときに利用者へ示すメッセージ</summary>
+        private const string NoResponseMessage = "GitHub からの応答が一定時間ありませんでした。通信状況を確認してください。";
+
         /// <summary>HTTP リクエスト全体の既定のタイムアウト</summary>
         private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
 
@@ -185,9 +188,14 @@ namespace PdfConverter.Services
                     }
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
+            }
+            catch (OperationCanceledException)
+            {
+                // 呼び出し元が中止していないキャンセルは HttpClient のタイムアウト
+                return UpdateCheckResult.Failed($"最新版の照会に失敗しました。\n\n{NoResponseMessage}");
             }
             catch (Exception ex)
             {
@@ -314,10 +322,16 @@ namespace PdfConverter.Services
 
                 return UpdateApplyResult.SetupStarted(destinationPath);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 TryDelete(destinationPath);
                 throw;
+            }
+            catch (OperationCanceledException)
+            {
+                // 呼び出し元が中止していないキャンセルは HttpClient のタイムアウト
+                TryDelete(destinationPath);
+                return UpdateApplyResult.Failed($"更新の適用に失敗しました。\n\n{NoResponseMessage}");
             }
             catch (Exception ex)
             {
@@ -556,7 +570,7 @@ namespace PdfConverter.Services
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                throw new TimeoutException("GitHub からの応答が一定時間ありませんでした。通信状況を確認してください。");
+                throw new TimeoutException(NoResponseMessage);
             }
         }
 

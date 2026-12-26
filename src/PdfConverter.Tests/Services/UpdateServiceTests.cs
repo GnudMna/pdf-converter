@@ -138,6 +138,74 @@ namespace PdfConverter.Tests.Services
             }
         }
 
+        /// <summary>
+        /// 照会が通信のタイムアウトになったときは、キャンセル扱いにせず失敗することを検証する
+        /// </summary>
+        [Fact]
+        public async Task CheckForUpdateAsync_Timeout_FailsWithMessage()
+        {
+            using (var handler = new StubHandler((_, __) => throw new TaskCanceledException()))
+            using (var client = new HttpClient(handler))
+            using (var service = CreateService(client))
+            {
+                UpdateCheckResult result = await service.CheckForUpdateAsync(
+                    TestContext.Current.CancellationToken);
+
+                Assert.Equal(UpdateCheckKind.Failed, result.Kind);
+                Assert.Contains("一定時間", result.ErrorMessage);
+            }
+        }
+
+        /// <summary>
+        /// 呼び出し元がキャンセルした照会は、失敗扱いにせずキャンセル例外を投げることを検証する
+        /// </summary>
+        [Fact]
+        public async Task CheckForUpdateAsync_Cancelled_Throws()
+        {
+            using (var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken))
+            using (var handler = new StubHandler((_, __) =>
+            {
+                cts.Cancel();
+                throw new TaskCanceledException();
+            }))
+            using (var client = new HttpClient(handler))
+            using (var service = CreateService(client))
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                    () => service.CheckForUpdateAsync(cts.Token));
+            }
+        }
+
+        /// <summary>
+        /// 本体または署名ファイルの要求が通信のタイムアウトになったときは、キャンセル扱いにせず失敗し、インストーラーを削除することを検証する
+        /// </summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ApplyUpdateAsync_RequestTimeout_FailsAndDeletesInstaller(bool timeoutOnSignature)
+        {
+            byte[] payload = Encoding.UTF8.GetBytes("setup-bytes");
+            string sha256 = Convert.ToHexStringLower(SHA256.HashData(payload));
+
+            bool started = false;
+            using (var handler = new StubHandler((request, _) =>
+                request.RequestUri.AbsolutePath.EndsWith(".sig", StringComparison.Ordinal) == timeoutOnSignature
+                    ? throw new TaskCanceledException()
+                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) }))
+            using (var client = new HttpClient(handler))
+            using (var service = CreateService(client, onStarted: () => started = true))
+            {
+                UpdateApplyResult result = await service.ApplyUpdateAsync(
+                    CreateUpdate(payload, sha256),
+                    TestContext.Current.CancellationToken);
+
+                Assert.Equal(UpdateApplyKind.Failed, result.Kind);
+                Assert.Contains("一定時間", result.ErrorMessage);
+                Assert.False(started);
+                Assert.False(File.Exists(GetInstallerPath()));
+            }
+        }
+
         [Fact]
         public async Task ApplyUpdateAsync_DownloadsFromGitHubAndStartsSetup()
         {
