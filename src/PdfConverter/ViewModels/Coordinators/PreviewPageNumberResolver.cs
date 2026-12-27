@@ -3,7 +3,7 @@ using System.Globalization;
 namespace PdfConverter.ViewModels.Coordinators
 {
     /// <summary>
-    /// プレビューで描画するページ番号を、入力欄の値または描画済みのページから決めて検証する
+    /// プレビューで描画するページ番号を、入力欄の値またはプレビュー対象のページから決めて検証する
     /// </summary>
     internal static class PreviewPageNumberResolver
     {
@@ -13,14 +13,14 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <summary>
         /// 描画するページ番号を決めて検証する
         /// </summary>
-        /// <param name="useDisplayedPage">入力欄ではなく、描画に成功済みのページを使うかどうか (未描画の場合は入力値を使う)</param>
-        /// <param name="displayedPageNumber">描画に成功したページ番号 (1 始まり、未描画の場合は 0)</param>
+        /// <param name="useDisplayedPage">入力欄ではなく、プレビュー対象のページを使うかどうか (未描画の場合は入力値を使う)</param>
+        /// <param name="displayedPageNumber">プレビュー対象のページ番号 (1 始まり、未描画の場合は 0)</param>
         /// <param name="pageNumberText">ページ番号の入力値</param>
         /// <param name="pageCount">PDF のページ数 (未確定の場合は 0 で、上限は検査しない)</param>
         /// <returns>検証結果</returns>
         public static Result Resolve(bool useDisplayedPage, int displayedPageNumber, string? pageNumberText, int pageCount)
         {
-            // 再描画は入力途中の値ではなく、描画に成功済みのページを対象にする
+            // 再描画は入力途中の値ではなく、プレビュー対象のページにする
             int pageNumber = useDisplayedPage ? displayedPageNumber : 0;
             if (pageNumber < 1 && (!int.TryParse(pageNumberText, out pageNumber) || pageNumber < 1))
             {

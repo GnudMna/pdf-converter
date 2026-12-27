@@ -85,6 +85,7 @@ namespace PdfConverter.Services
                 Filter = "PDF ファイル (*.pdf)|*.pdf",
                 FileName = suggestedFileName,
                 DefaultExt = ".pdf",
+                OverwritePrompt = true,
             };
 
             return dialog.ShowDialog() == true ? dialog.FileName : null;
@@ -170,7 +171,7 @@ namespace PdfConverter.Services
             catch (Win32Exception ex)
             {
                 ShowMessage(
-                    $"ドキュメントを開けませんでした。\n\n{ex.Message}",
+                    $"ドキュメントを開けませんでした。\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}",
                     "ドキュメント",
                     DialogIcon.Error);
             }

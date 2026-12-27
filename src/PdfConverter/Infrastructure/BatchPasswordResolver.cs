@@ -27,6 +27,47 @@ namespace PdfConverter.Infrastructure
             Func<string, string?> getEnvironmentVariable,
             [NotNullWhen(false)] out string? errorMessage)
         {
+            return TryResolve(options, openStandardInput, getEnvironmentVariable, out errorMessage, out _);
+        }
+
+        /// <summary>
+        /// パスワードを読み取り、失敗時は指定値を伏せたログ用のメッセージも返す
+        /// </summary>
+        /// <param name="options">解析済みのオプション</param>
+        /// <param name="openStandardInput">標準入力を開く処理 (<c>--password-stdin</c> のときだけ呼ぶ)</param>
+        /// <param name="getEnvironmentVariable">環境変数を取得する処理</param>
+        /// <param name="errorMessage">読み取り失敗時のメッセージ (成功時は <c>null</c>)</param>
+        /// <param name="logMessage">読み取り失敗時のログ用メッセージ (成功時は <c>null</c>)</param>
+        /// <returns>true: 成功 (指定がない場合を含む)</returns>
+        public static bool TryResolve(
+            BatchCliOptions options,
+            Func<Stream> openStandardInput,
+            Func<string, string?> getEnvironmentVariable,
+            [NotNullWhen(false)] out string? errorMessage,
+            [NotNullWhen(false)] out string? logMessage)
+        {
+            bool resolved = TryResolveMarked(options, openStandardInput, getEnvironmentVariable, out string? marked);
+            errorMessage = marked == null ? null : ArgumentErrorText.ForDisplay(marked);
+            logMessage = marked == null ? null : ArgumentErrorText.ForLog(marked);
+            return resolved;
+        }
+
+
+        /********************************************************************************/
+        /*                             プライベートメソッド                             */
+        /********************************************************************************/
+        /// <summary>指定先からパスワードを読み取る (エラーメッセージの指定値には <see cref="ArgumentErrorText"/> の印が付く)</summary>
+        /// <param name="options">解析済みのオプション</param>
+        /// <param name="openStandardInput">標準入力を開く処理</param>
+        /// <param name="getEnvironmentVariable">環境変数を取得する処理</param>
+        /// <param name="errorMessage">読み取り失敗時のメッセージ</param>
+        /// <returns>true: 成功 (指定がない場合を含む)</returns>
+        private static bool TryResolveMarked(
+            BatchCliOptions options,
+            Func<Stream> openStandardInput,
+            Func<string, string?> getEnvironmentVariable,
+            [NotNullWhen(false)] out string? errorMessage)
+        {
             ArgumentNullException.ThrowIfNull(options);
             ArgumentNullException.ThrowIfNull(openStandardInput);
             ArgumentNullException.ThrowIfNull(getEnvironmentVariable);
@@ -46,7 +87,7 @@ namespace PdfConverter.Infrastructure
                 password = getEnvironmentVariable(options.PasswordEnvironmentVariable);
                 if (string.IsNullOrEmpty(password))
                 {
-                    errorMessage = $"環境変数 {options.PasswordEnvironmentVariable} が設定されていないか、空です。";
+                    errorMessage = $"環境変数 {ArgumentErrorText.Mark(options.PasswordEnvironmentVariable)} が設定されていないか、空です。";
                     return false;
                 }
             }
@@ -66,10 +107,6 @@ namespace PdfConverter.Infrastructure
             return true;
         }
 
-
-        /********************************************************************************/
-        /*                             プライベートメソッド                             */
-        /********************************************************************************/
         /// <summary>ファイルの 1 行目をパスワードとして読み取る</summary>
         /// <param name="path">パスワードファイルのパス</param>
         /// <param name="password">読み取ったパスワード</param>
@@ -83,11 +120,13 @@ namespace PdfConverter.Infrastructure
             try
             {
                 using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                return TryReadFirstLine(stream, $"パスワードファイル {path}", out password, out errorMessage);
+                return TryReadFirstLine(stream, $"パスワードファイル {ArgumentErrorText.Mark(path)}", out password, out errorMessage);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
-                errorMessage = $"パスワードファイルを読み取れませんでした: {path} ({ex.Message})";
+                // 例外のメッセージはパスを含むためログでは伏せる。原因を区別できるよう、値を含まない型名とエラー コードを残す
+                ApplicationLogger.Error("Batch", $"Password file read failed: {ex.GetType().Name} (0x{ex.HResult:X8})");
+                errorMessage = $"パスワードファイルを読み取れませんでした: {ArgumentErrorText.Mark(path)} ({ArgumentErrorText.Mark(ExceptionFormattingHelper.GetUserMessage(ex))})";
                 return false;
             }
         }
@@ -109,7 +148,7 @@ namespace PdfConverter.Infrastructure
             }
             catch (Exception ex) when (ex is IOException or InvalidOperationException)
             {
-                errorMessage = $"標準入力からパスワードを読み取れませんでした: {ex.Message}";
+                errorMessage = $"標準入力からパスワードを読み取れませんでした: {ExceptionFormattingHelper.GetUserMessage(ex)}";
                 return false;
             }
         }

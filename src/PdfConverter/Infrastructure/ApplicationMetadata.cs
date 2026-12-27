@@ -40,8 +40,8 @@ namespace PdfConverter.Infrastructure
         {
             new ThirdPartyComponent("PDFiumCore", "157.0.8100", "Apache 2.0", "PDF レンダリング (.NET バインディング)"),
             new ThirdPartyComponent("PDFium", "157.0.8100", "BSD-3-Clause / Apache 2.0", "PDF ネイティブエンジン (pdfium-binaries)"),
-            new ThirdPartyComponent("Microsoft.Extensions.DependencyInjection", "10.0.14", "MIT", "DI コンテナ"),
-            new ThirdPartyComponent("Microsoft.Extensions.DependencyInjection.Abstractions", "10.0.14", "MIT", "DI 抽象化"),
+            new ThirdPartyComponent("Microsoft.Extensions.DependencyInjection", "10.0.16", "MIT", "DI コンテナ"),
+            new ThirdPartyComponent("Microsoft.Extensions.DependencyInjection.Abstractions", "10.0.16", "MIT", "DI 抽象化"),
             new ThirdPartyComponent("Ookii.Dialogs.Wpf", "5.0.1", "BSD-3-Clause", "フォルダー選択ダイアログ"),
             new ThirdPartyComponent(DotNetRuntimeComponentName, Environment.Version.ToString(), "MIT", "実行ランタイム (self-contained で同梱)"),
         };

@@ -162,6 +162,9 @@ namespace PdfConverter.ViewModels
             set => _viewModel.IsProgressBarVisible = value;
         }
 
+        /// <inheritdoc/>
+        public StatusKind StatusKind => _viewModel.StatusKind;
+
 
         /********************************************************************************/
         /*                              パブリックメソッド                              */

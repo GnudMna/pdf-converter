@@ -106,7 +106,7 @@ dotnet build src/PdfConverter.slnx -c Release -p:Platform=x64
 | [アーキテクチャ](docs/dev/architecture.md) | 起動の流れ・DI・MVVM と Coordinator・各サービスの責務・ファイルの置き場所 |
 | [テスト](docs/dev/testing.md) | 単体テストの実行と書き方 |
 | [インストーラーとリリース](docs/dev/release.md) | インストーラー・ポータブル版の作成・同梱ドキュメント・サードパーティ通知・リリース手順 |
-| [開発の進め方](docs/dev/contributing.md) | ブランチ・コミット・コーディング規約・ドキュメント同期・依存パッケージの更新 |
+| [開発の進め方](docs/dev/contributing.md) | ブランチ・コミット・コーディング規約・ドキュメント同期・変更履歴の書き方・依存パッケージの更新 |
 
 ## ライセンス
 
@@ -120,8 +120,8 @@ dotnet build src/PdfConverter.slnx -c Release -p:Platform=x64
 | :--- | :--- | :--- | :--- |
 | PDFiumCore | 157.0.8100 | Apache 2.0 | PDF レンダリング (.NET バインディング) |
 | PDFium | 157.0.8100 | BSD-3-Clause / Apache 2.0 | PDF ネイティブエンジン (pdfium-binaries) |
-| Microsoft.Extensions.DependencyInjection | 10.0.14 | MIT | DI コンテナ |
-| Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.14 | MIT | DI 抽象化 |
+| Microsoft.Extensions.DependencyInjection | 10.0.16 | MIT | DI コンテナ |
+| Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.16 | MIT | DI 抽象化 |
 | Ookii.Dialogs.Wpf | 5.0.1 | BSD-3-Clause | フォルダー選択ダイアログ |
 | .NET Runtime / Windows Desktop Runtime | 10 | MIT | 実行ランタイム (self-contained で同梱) |
 

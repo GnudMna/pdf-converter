@@ -43,6 +43,7 @@ namespace PdfConverter.Services
         /// <summary>
         /// PDF ファイル保存ダイアログを表示する
         /// </summary>
+        /// <remarks>既存のファイルを選んだ場合の上書き確認はダイアログが行うため、呼び出し側で重ねて確認しない</remarks>
         /// <param name="suggestedFileName">初期表示するファイル名</param>
         /// <returns>選択されたファイルの絶対パス<br/>キャンセル時は <c>null</c></returns>
         string? ShowSavePdfFileDialog(string suggestedFileName);

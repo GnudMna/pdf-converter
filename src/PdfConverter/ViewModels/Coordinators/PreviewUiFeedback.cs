@@ -66,8 +66,14 @@ namespace PdfConverter.ViewModels.Coordinators
         /*                              パブリックメソッド                              */
         /********************************************************************************/
         /// <summary>処理が正常に完了したときの UI を更新する</summary>
+        /// <remarks>
+        /// 処理中表示を出す前に完了した場合はステータスを変えない<br/>
+        /// ただし、処理中・警告・エラーの表示は完了後に実態と合わなくなるため、完了メッセージに置き換える<br/>
+        /// <paramref name="keepNotices"/> が <c>true</c> の場合は、利用者がまだ読んでいない可能性のある警告・エラーを残す
+        /// </remarks>
         /// <param name="message">完了メッセージ</param>
-        public void CompleteSuccess(string message = "プレビューを更新しました。")
+        /// <param name="keepNotices">処理中表示を出す前に完了した場合に、警告・エラーの表示を残すかどうか</param>
+        public void CompleteSuccess(string message = "プレビューを更新しました。", bool keepNotices = false)
         {
             if (_isDisposed || !_isOperationCurrent())
             {
@@ -75,12 +81,16 @@ namespace PdfConverter.ViewModels.Coordinators
             }
 
             CancelSchedule();
-            if (!_isActivated)
+            if (_isActivated)
+            {
+                _session.IsBusy = false;
+            }
+            else if (_session.StatusKind is StatusKind.Info or StatusKind.Success
+                || (keepNotices && _session.StatusKind is StatusKind.Warning or StatusKind.Error))
             {
                 return;
             }
 
-            _session.IsBusy = false;
             _session.SetStatus(message, StatusKind.Success);
         }
 

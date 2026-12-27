@@ -33,7 +33,7 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <summary>表示ページ番号の入力エラーメッセージ</summary>
         string? PageNumberValidationMessage { get; set; }
 
-        /// <summary>プレビューの描画に成功したページ番号 (1 始まり、未描画の場合は 0)</summary>
+        /// <summary>プレビュー対象のページ番号 (描画に成功または失敗したページ。1 始まり、未描画の場合は 0)</summary>
         int DisplayedPageNumber { get; set; }
 
         /// <summary>現在表示中のページ番号</summary>

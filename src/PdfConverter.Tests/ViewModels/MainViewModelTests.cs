@@ -33,7 +33,7 @@ namespace PdfConverter.Tests.ViewModels
         }
 
         /// <summary>
-        /// ファイルパスは設定済みだがページ数未取得のときに読み込み中メッセージを返すことを検証する
+        /// ファイルパスは設定済みでページ数の取得を処理中のときに読み込み中メッセージを返すことを検証する
         /// </summary>
         [Fact]
         public void PageIndicator_WhenLoading_ShowsLoadingMessage()
@@ -41,8 +41,27 @@ namespace PdfConverter.Tests.ViewModels
             var (viewModel, _, _, _) = MainViewModelTestFactory.Create();
             viewModel.FilePath = "C:\\sample.pdf";
             viewModel.Preview.PageCount = 0;
+            viewModel.IsBusy = true;
 
             Assert.Equal("ページ数を読み込んでいます...", viewModel.Preview.PageIndicator);
+        }
+
+        /// <summary>
+        /// 読み込みの中止・失敗で処理が終わったときは、読み込み中と表示しないことを検証する
+        /// </summary>
+        [Fact]
+        public void PageIndicator_WhenLoadEndedWithoutDocument_ShowsNotLoaded()
+        {
+            var (viewModel, _, _, _) = MainViewModelTestFactory.Create();
+            viewModel.FilePath = "C:\\sample.pdf";
+            viewModel.IsBusy = true;
+            var changedProperties = new System.Collections.Generic.List<string>();
+            viewModel.Preview.PropertyChanged += (_, e) => changedProperties.Add(e.PropertyName);
+
+            viewModel.IsBusy = false;
+
+            Assert.Contains(nameof(viewModel.Preview.PageIndicator), changedProperties);
+            Assert.Equal("ファイルが読み込まれていません", viewModel.Preview.PageIndicator);
         }
 
         /// <summary>

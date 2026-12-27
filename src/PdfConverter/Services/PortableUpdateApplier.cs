@@ -12,6 +12,9 @@ namespace PdfConverter.Services
     /// <remarks>
     /// 旧版のマニフェストと新しい版のマニフェストに載るファイルを、いったんアプリフォルダー内の退避フォルダーへ移してから
     /// 新しい版のファイルを複製する。途中で失敗したら複製したファイルを消し、退避したファイルを元に戻す<br/>
+    /// 置き換え中と元に戻せなかった場合の退避フォルダーは <see cref="RestoreDirectoryPrefix"/> で始め、起動時の片付けの対象にしない。
+    /// 不要になった時点で <see cref="BackupDirectoryPrefix"/> の名前に改めて削除する。
+    /// 更新を取り消すと旧版が起動するため、残すフォルダーの名前は旧版が削除する <see cref="BackupDirectoryPrefix"/> にできない<br/>
     /// 退避は同じボリューム内の移動だけで済むよう、アプリフォルダー内に作る。利用者のデータ (<see cref="PortableMode.DataDirectoryName"/>) には触れない
     /// </remarks>
     public static class PortableUpdateApplier
@@ -19,8 +22,14 @@ namespace PdfConverter.Services
         /********************************************************************************/
         /*                                     定数                                     */
         /********************************************************************************/
-        /// <summary>置き換え前のファイルを退避するフォルダー名の接頭辞</summary>
+        /// <summary>削除してよい退避フォルダー名の接頭辞 (起動時に削除する)</summary>
         public const string BackupDirectoryPrefix = ".update-backup-";
+
+        /// <summary>元のファイルが入っている可能性がある退避フォルダー名の接頭辞 (自動では削除しない)</summary>
+        public const string RestoreDirectoryPrefix = ".update-restore-";
+
+        /// <summary>改名できなかった不要な退避フォルダーの隣に置く、削除してよいことを示すファイルの拡張子</summary>
+        private const string DiscardMarkerExtension = ".discard";
 
 
         /********************************************************************************/
@@ -63,7 +72,7 @@ namespace PdfConverter.Services
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             {
-                errorMessage = $"新しい版のファイル一覧を読み込めません。\n\n{ex.Message}";
+                errorMessage = $"新しい版のファイル一覧を読み込めません。\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}";
                 return false;
             }
 
@@ -89,7 +98,7 @@ namespace PdfConverter.Services
                 }
             }
 
-            string backupDirectory = Path.Combine(target, BackupDirectoryPrefix + Guid.NewGuid().ToString("N"));
+            string backupDirectory = Path.Combine(target, RestoreDirectoryPrefix + Guid.NewGuid().ToString("N"));
             var movedFiles = new List<string>();
             var copiedFiles = new List<string>();
             try
@@ -121,12 +130,12 @@ namespace PdfConverter.Services
                 ApplicationLogger.Error("Update", "Failed to replace the portable application files; rolling back", ex);
                 bool restored = Rollback(target, backupDirectory, movedFiles, copiedFiles);
                 errorMessage = restored
-                    ? $"ファイルを置き換えられなかったため、更新を取り消しました。\n\n{ex.Message}"
-                    : $"ファイルを置き換えられず、一部のファイルを元に戻せませんでした。退避したファイルは次のフォルダーにあります:\n{backupDirectory}\n\n{ex.Message}";
+                    ? $"ファイルを置き換えられなかったため、更新を取り消しました。\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}"
+                    : $"ファイルを置き換えられず、一部のファイルを元に戻せませんでした。退避したファイルは次のフォルダーにあります:\n{backupDirectory}\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}";
                 return false;
             }
 
-            TryDeleteDirectory(backupDirectory);
+            DiscardBackupDirectory(backupDirectory);
             RemoveEmptyDirectories(target, oldFiles);
             return true;
         }
@@ -147,6 +156,17 @@ namespace PdfConverter.Services
                 foreach (string directory in Directory.EnumerateDirectories(appDirectory, BackupDirectoryPrefix + "*"))
                 {
                     TryDeleteDirectory(directory);
+                }
+
+                // 中のファイルを削除しても印が残るよう、印はフォルダーの外に置いている
+                foreach (string markerPath in Directory.EnumerateFiles(appDirectory, RestoreDirectoryPrefix + "*" + DiscardMarkerExtension))
+                {
+                    string directory = markerPath[..^DiscardMarkerExtension.Length];
+                    TryDeleteDirectory(directory);
+                    if (!Directory.Exists(directory))
+                    {
+                        File.Delete(markerPath);
+                    }
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -202,10 +222,61 @@ namespace PdfConverter.Services
 
             if (restored)
             {
-                TryDeleteDirectory(backupDirectory);
+                DiscardBackupDirectory(backupDirectory);
             }
 
             return restored;
+        }
+
+        /// <summary>
+        /// 不要になった退避フォルダーを、起動時の片付けの対象になる名前に改めて削除する (削除できなくても例外は送出しない)
+        /// </summary>
+        /// <remarks>中のファイルが使用中で改名できない場合は、そのまま削除し、残ったら起動時に削除できるよう印を付ける</remarks>
+        /// <param name="backupDirectory">退避フォルダー (<see cref="RestoreDirectoryPrefix"/> で始まる名前)</param>
+        private static void DiscardBackupDirectory(string backupDirectory)
+        {
+            if (!Directory.Exists(backupDirectory))
+            {
+                return;
+            }
+
+            string name = Path.GetFileName(backupDirectory);
+            string discardedDirectory = Path.Combine(
+                Path.GetDirectoryName(backupDirectory)!,
+                BackupDirectoryPrefix + name[RestoreDirectoryPrefix.Length..]);
+            try
+            {
+                Directory.Move(backupDirectory, discardedDirectory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ApplicationLogger.Warning("Update", $"Failed to rename a portable update backup: {backupDirectory}", ex);
+                TryDeleteDirectory(backupDirectory);
+                if (Directory.Exists(backupDirectory))
+                {
+                    TryWriteDiscardMarker(backupDirectory);
+                }
+
+                return;
+            }
+
+            TryDeleteDirectory(discardedDirectory);
+        }
+
+        /// <summary>
+        /// 退避フォルダーの隣に、削除してよいことを示すファイルを作る (作れなくても例外は送出しない)
+        /// </summary>
+        /// <param name="backupDirectory">削除してよい退避フォルダー</param>
+        private static void TryWriteDiscardMarker(string backupDirectory)
+        {
+            try
+            {
+                File.WriteAllText(backupDirectory + DiscardMarkerExtension, string.Empty);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ApplicationLogger.Warning("Update", $"Failed to mark a portable update backup for deletion: {backupDirectory}", ex);
+            }
         }
 
         /// <summary>
@@ -245,18 +316,33 @@ namespace PdfConverter.Services
         /// フォルダーを中身ごと削除する (削除できなくても例外は送出しない)
         /// </summary>
         /// <param name="directory">削除するフォルダー</param>
+        /// <remarks>読み取り専用のファイルは退避後も属性が残り、そのままでは削除できないため、先に属性を外す</remarks>
         private static void TryDeleteDirectory(string directory)
         {
             try
             {
                 if (Directory.Exists(directory))
                 {
+                    ClearReadOnlyAttributes(directory);
                     Directory.Delete(directory, recursive: true);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 ApplicationLogger.Warning("Update", $"Failed to delete a portable update backup: {directory}", ex);
+            }
+        }
+
+        /// <summary>
+        /// フォルダー内のすべてのファイルの読み取り専用属性を外す (リンクの先はたどらない)
+        /// </summary>
+        /// <param name="directory">対象のフォルダー</param>
+        private static void ClearReadOnlyAttributes(string directory)
+        {
+            var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            foreach (FileInfo file in new DirectoryInfo(directory).EnumerateFiles("*", options))
+            {
+                file.IsReadOnly = false;
             }
         }
     }

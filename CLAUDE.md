@@ -68,7 +68,7 @@ dotnet build src/PdfConverter.slnx -c Debug -p:Platform=x64
 
 - ブランチは `develop` を checkout / pull せず、`git fetch origin develop` のうえ `origin/develop` から切る (`git switch -c <prefix>/<kebab-case> origin/develop`)。グローバルの「develop で `git pull`」より、このリポジトリではこちらを優先する
 - worktree の自動命名ブランチ (`GnudMna/...` など) は、最初のコミットの前に `git branch -m` で規約の名前へ改める。新機能・既存機能の変更の prefix は `feat` ではなく `feature`
-- PR は `develop` へ Squash で取り込むため、PR のタイトルと本文 (`.github/PULL_REQUEST_TEMPLATE.md`) がそのままコミットになる。`main` へは `release/vX.Y.Z` から Merge Commit で取り込み、`main` を `develop` へ Merge Commit で戻す
+- PR は `develop` へ Squash で取り込むため、PR のタイトルと本文 (`.gitea/PULL_REQUEST_TEMPLATE.md`) がそのままコミットになる。`main` へは `release/vX.Y.Z` から Merge Commit で取り込み、`main` を `develop` へ Merge Commit で戻す
 - 利用者に影響する変更は、`CHANGELOG.md` の追記を同じコミットに含める
 - リリース (`Release: vX.Y.Z`) では `Properties/AssemblyInfo.cs` のバージョン 3 属性と `CHANGELOG.md` を更新する (`README.md` のバッジは GitHub から版を取得するため触らない)。`release/vX.Y.Z` ブランチで `scripts/release/release.ps1` を使うと、これらの更新・品質チェック・コミット・インストーラー作成を一括で行う。インストーラーの版は `build-installer.ps1` が `AssemblyInfo.cs` から取得する
 - Git フック (`scripts/git/hooks/`: pre-commit は書式チェック、pre-push は `test.ps1`) は `./scripts/git/install-hooks.ps1` で有効にできる。スキップ (`--no-verify` / `PDF_CONVERTER_SKIP_HOOK=1`) は指示がない限り使わない

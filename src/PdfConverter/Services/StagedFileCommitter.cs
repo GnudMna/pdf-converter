@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using PdfConverter.Infrastructure;
 
 namespace PdfConverter.Services
 {
@@ -10,6 +11,7 @@ namespace PdfConverter.Services
     /// <remarks>
     /// 失敗・キャンセル時に保存先へ部分出力を残さないため、書き出しはステージングディレクトリへ行い、<see cref="Commit"/> で一括反映する<br/>
     /// ステージングディレクトリは保存先フォルダー内に作るため、%TEMP% を経由せず書き出しは 1 回で済み、反映は同一ボリューム内のリネームだけで完結する<br/>
+    /// 置き換える既存ファイルはステージングディレクトリとは別の退避フォルダーへ移す。元に戻せなかったファイルは退避フォルダーに残し、自動では削除しない<br/>
     /// <see cref="Dispose"/> でステージングディレクトリを削除し、反映していない場合はこの保存で新規に作ったフォルダーも空であれば削除する
     /// </remarks>
     internal sealed class StagedFileCommitter : IDisposable
@@ -19,6 +21,9 @@ namespace PdfConverter.Services
         /********************************************************************************/
         /// <summary>保存先フォルダー内に作るステージングディレクトリ名の接頭辞</summary>
         internal const string StagingDirectoryPrefix = ".pdfconverter-staging-";
+
+        /// <summary>保存先フォルダー内に作る、置き換え前のファイルを退避するフォルダー名の接頭辞</summary>
+        internal const string BackupDirectoryPrefix = ".pdfconverter-backup-";
 
         /// <summary>強制終了などで残ったステージングディレクトリを削除対象とする経過時間</summary>
         private static readonly TimeSpan StaleStagingDirectoryAge = PdfConverterTempDirectory.DefaultStaleAge;
@@ -46,6 +51,7 @@ namespace PdfConverter.Services
         {
             FolderPath = folderPath;
             StagingDirectory = stagingDirectory;
+            BackupDirectory = Path.Combine(folderPath, BackupDirectoryPrefix + Guid.NewGuid().ToString("N"));
             _createdRootPath = createdRootPath;
         }
 
@@ -58,6 +64,9 @@ namespace PdfConverter.Services
 
         /// <summary>ステージングディレクトリの絶対パス</summary>
         public string StagingDirectory { get; }
+
+        /// <summary>置き換え前のファイルを退避するフォルダーの絶対パス (退避するファイルがある場合だけ作成する)</summary>
+        public string BackupDirectory { get; }
 
 
         /********************************************************************************/
@@ -103,12 +112,13 @@ namespace PdfConverter.Services
         /// </summary>
         /// <param name="fileNames">反映するファイル名 (パスを含まない) の一覧</param>
         /// <remarks>
-        /// 既存ファイルはステージングディレクトリへ退避してから置き換える<br/>
+        /// 既存ファイルは <see cref="BackupDirectory"/> へ退避してから置き換える<br/>
         /// いずれかのファイルで失敗した場合は、配置済みのファイルを削除して退避した既存ファイルを元に戻す<br/>
-        /// 退避したファイルは <see cref="Dispose"/> でステージングディレクトリごと削除する
+        /// 反映できた場合、退避したファイルは <see cref="Dispose"/> で削除する
         /// </remarks>
         /// <exception cref="FileNotFoundException">ステージング済みファイルが見つからない場合</exception>
         /// <exception cref="InvalidOperationException">反映済みの場合</exception>
+        /// <exception cref="IOException">失敗後に既存ファイルを元に戻せず、<see cref="BackupDirectory"/> に残した場合 (元の例外は内部例外に持つ)</exception>
         /// <exception cref="ObjectDisposedException">破棄済みの場合</exception>
         public void Commit(IEnumerable<string> fileNames)
         {
@@ -132,16 +142,24 @@ namespace PdfConverter.Services
                             stagedPath);
                     }
 
-                    var entry = new CommitEntry(Path.Combine(FolderPath, fileName), stagedPath, $"{stagedPath}.bak");
+                    var entry = new CommitEntry(Path.Combine(FolderPath, fileName), stagedPath, Path.Combine(BackupDirectory, fileName));
                     entries.Add(entry);
                     entry.Install();
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                bool restored = true;
                 for (int i = entries.Count - 1; i >= 0; i--)
                 {
-                    entries[i].Rollback();
+                    restored &= entries[i].TryRollback();
+                }
+
+                if (!restored)
+                {
+                    throw new IOException(
+                        $"一部の既存ファイルを元に戻せませんでした。元のファイルは次のフォルダーに残しています:\n{BackupDirectory}\n",
+                        ex);
                 }
 
                 throw;
@@ -151,8 +169,9 @@ namespace PdfConverter.Services
         }
 
         /// <summary>
-        /// ステージングディレクトリを削除し、反映していない場合はこの保存で新規に作ったフォルダーも空であれば削除する (削除できなくても例外は送出しない)
+        /// ステージングディレクトリと退避フォルダーを削除し、反映していない場合はこの保存で新規に作ったフォルダーも空であれば削除する (削除できなくても例外は送出しない)
         /// </summary>
+        /// <remarks>反映していない場合の退避フォルダーは空のときだけ削除し、元に戻せなかったファイルを残す</remarks>
         public void Dispose()
         {
             if (_disposed)
@@ -161,9 +180,16 @@ namespace PdfConverter.Services
             }
 
             _disposed = true;
-            PdfConverterTempDirectory.TryDeleteDirectory(StagingDirectory);
+            TryDeleteWorkDirectory(StagingDirectory);
 
-            if (!_committed && _createdRootPath != null)
+            if (_committed)
+            {
+                TryDeleteWorkDirectory(BackupDirectory);
+                return;
+            }
+
+            TryDeleteEmptyDirectories(BackupDirectory, BackupDirectory);
+            if (_createdRootPath != null)
             {
                 TryDeleteEmptyDirectories(FolderPath, _createdRootPath);
             }
@@ -200,7 +226,7 @@ namespace PdfConverter.Services
                         continue;
                     }
 
-                    PdfConverterTempDirectory.TryDeleteDirectory(directoryPath);
+                    TryDeleteWorkDirectory(directoryPath);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -222,6 +248,33 @@ namespace PdfConverter.Services
         {
             return name.StartsWith(StagingDirectoryPrefix, StringComparison.Ordinal)
                 && Guid.TryParseExact(name.AsSpan(StagingDirectoryPrefix.Length), "N", out _);
+        }
+
+        /// <summary>
+        /// ステージングディレクトリや退避フォルダーを中のファイルごと削除する (削除できなくても例外は送出しない)
+        /// </summary>
+        /// <param name="directoryPath">対象ディレクトリの絶対パス</param>
+        /// <remarks>
+        /// 読み取り専用の既存ファイルを退避すると属性も引き継がれ、そのままでは削除できないため、先に属性を外す
+        /// </remarks>
+        private static void TryDeleteWorkDirectory(string directoryPath)
+        {
+            try
+            {
+                if (Directory.Exists(directoryPath))
+                {
+                    foreach (FileInfo file in new DirectoryInfo(directoryPath).EnumerateFiles())
+                    {
+                        file.IsReadOnly = false;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 外せなかった場合も削除は試み、失敗は削除側でログに残す
+            }
+
+            PdfConverterTempDirectory.TryDeleteDirectory(directoryPath);
         }
 
         /// <summary>
@@ -290,7 +343,7 @@ namespace PdfConverter.Services
         /// 保存先への反映対象 1 ファイル分の状態を保持し、置き換えと巻き戻しを行う
         /// </summary>
         /// <remarks>
-        /// ステージング済みファイル・退避ファイルは保存先フォルダー内のステージングディレクトリに置くため、置き換えはすべて同一ボリューム内のリネームで完結する
+        /// ステージング済みファイルと退避ファイルは保存先フォルダー内に置くため、置き換えはすべて同一ボリューム内のリネームで完結する
         /// </remarks>
         private sealed class CommitEntry
         {
@@ -329,6 +382,7 @@ namespace PdfConverter.Services
             {
                 if (File.Exists(_destinationPath))
                 {
+                    Directory.CreateDirectory(Path.GetDirectoryName(_backupPath)!);
                     File.Move(_destinationPath, _backupPath);
                     _backedUp = true;
                 }
@@ -340,37 +394,34 @@ namespace PdfConverter.Services
             /// <summary>
             /// 反映前の状態へ戻す (戻せなかった場合も例外は送出しない)
             /// </summary>
-            public void Rollback()
+            /// <returns>退避した既存ファイルを戻せなかった場合は <c>false</c></returns>
+            public bool TryRollback()
             {
-                TryRun(() =>
+                if (_installed)
                 {
-                    if (_installed)
-                    {
-                        File.Delete(_destinationPath);
-                    }
-                });
-                TryRun(() =>
-                {
-                    if (_backedUp)
-                    {
-                        File.Move(_backupPath, _destinationPath);
-                    }
-                });
+                    TryRun(() => File.Delete(_destinationPath));
+                }
+
+                return !_backedUp || TryRun(() => File.Move(_backupPath, _destinationPath, overwrite: true));
             }
 
             /// <summary>
-            /// ファイル操作を実行し、I/O 系の例外は無視する
+            /// ファイル操作を実行し、I/O 系の例外はログに記録して送出しない
             /// </summary>
             /// <param name="action">実行する操作</param>
-            private static void TryRun(Action action)
+            /// <returns>実行できた場合は <c>true</c></returns>
+            private bool TryRun(Action action)
             {
                 try
                 {
                     action();
+                    return true;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    // 後始末・巻き戻しは最善努力とし、元の例外を優先する
+                    // 巻き戻しは残りのファイルも続け、元の例外を優先する
+                    ApplicationLogger.Error("Save", $"Failed to roll back a saved file: {Path.GetFileName(_destinationPath)}", ex);
+                    return false;
                 }
             }
         }

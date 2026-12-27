@@ -39,6 +39,89 @@ namespace PdfConverter.Infrastructure
         /// <returns>true: バッチモードとして処理する (解析失敗を含む) / false: GUI 起動</returns>
         public static bool TryParse(string[] args, out BatchCliOptions? options, out string? errorMessage)
         {
+            return TryParse(args, out options, out errorMessage, out _);
+        }
+
+        /// <summary>
+        /// 起動引数を解析し、解析失敗時は指定値を伏せたログ用のメッセージも返す
+        /// </summary>
+        /// <param name="args">起動引数</param>
+        /// <param name="options">解析結果 (GUI 起動の場合と解析失敗時は <c>null</c>)</param>
+        /// <param name="errorMessage">解析失敗時のメッセージ (成功時と GUI 起動の場合は <c>null</c>)</param>
+        /// <param name="logMessage">解析失敗時のログ用メッセージ (成功時と GUI 起動の場合は <c>null</c>)</param>
+        /// <returns>true: バッチモードとして処理する (解析失敗を含む) / false: GUI 起動</returns>
+        public static bool TryParse(string[] args, out BatchCliOptions? options, out string? errorMessage, out string? logMessage)
+        {
+            bool isBatch = TryParseMarked(args, out options, out string? marked);
+            errorMessage = marked == null ? null : ArgumentErrorText.ForDisplay(marked);
+            logMessage = marked == null ? null : ArgumentErrorText.ForLog(marked);
+            return isBatch;
+        }
+
+        /// <summary>バッチモードのヘルプテキストを返す</summary>
+        /// <returns>ヘルプテキスト</returns>
+        public static string GetHelpText()
+        {
+            return @"PDF Converter - バッチ / ヘッドレスモード
+
+使い方:
+  ""PDF Converter.exe"" --output <フォルダー> [オプション] <ファイル> [<ファイル> ...]
+  ""PDF Converter.exe"" --export-pdf --output <フォルダーまたは.pdf> <Wordファイル> [...]
+
+必須:
+  --output, -o <path>       画像の出力先フォルダー、または PDF 出力先
+
+オプション:
+  --pages, -p <範囲>        出力ページ (例: 1-3,5。8- で 8 ページ目から最終ページまで)。省略時は全ページ
+  --format, -f <形式>       png / jpeg / bmp (省略時は保存済み設定)
+  --resolution-mode <方式>  default / width / height / dpi (省略時は保存済み設定)
+  --resolution, -r <数値>   解像度の数値 (省略時は保存済み設定。保存済みと異なる方式を
+                            指定した場合は、その方式の既定値: 幅 1080 / 高さ 1920 / DPI 150)
+  --transparent             透明度を保持 (PNG のみ有効)
+  --no-transparent          白背景に合成して出力
+  --jpeg-quality <1-100>    JPEG の品質 (省略時は保存済み設定。JPEG のみ有効)
+  --password <文字列>       パスワード付き PDF を開くパスワード (全入力ファイルに使用)
+                            値は加工せず、次の引数を常にパスワードとして扱う
+                            コマンドラインは他のプロセスから見えるため、下の方式を推奨
+  --password-file <path>    パスワードをファイルから読み取る (UTF-8。末尾の改行は除く)
+  --password-env <変数名>   パスワードを環境変数から読み取る
+  --password-stdin          パスワードを標準入力の 1 行目から読み取る (UTF-8。パイプやリダイレクトで渡す)
+                            パスワード指定は --password / --password-file / --password-env / --password-stdin のうち 1 つだけ
+  --overwrite               既存ファイルを確認せず上書き
+  --export-pdf              Word を PDF として保存 (画像変換は行わない)
+  --quiet, -q               進捗メッセージを抑制
+  --help, -h, /?, --?        このヘルプを表示
+
+例:
+  ""PDF Converter.exe"" -o ""C:\out"" ""C:\docs\report.pdf""
+  ""PDF Converter.exe"" -o ""C:\out"" -f png -p 1-3 ""report.pdf""
+  ""PDF Converter.exe"" --export-pdf -o ""C:\out"" ""proposal.docx""
+  ""PDF Converter.exe"" -o ""C:\out"" -- ""C:\docs\a.pdf"" ""C:\docs\b.pdf""
+  pdfconv -o ""C:\out"" ""report.pdf""
+
+cmd や PowerShell から実行して終了を待ち、終了コードを受け取るには、同じフォルダーの pdfconv.exe を使います。
+pdfconv.exe はオプションをそのまま本体へ渡し、標準入出力も中継します (--password-stdin も使えます)。
+
+複数ファイルを同じ出力フォルダーへ保存する場合、各ファイルは
+<出力フォルダー>\<ファイル名>\<ファイル名>_page_001.png のようにサブフォルダーへ出力されます。
+別フォルダーの同名ファイルなど、出力先が重なる場合は 2 件目以降に _2、_3 を付けます (例: x、x_2)。
+入力が 1 件のみの場合は <出力フォルダー>\<ファイル名>_page_001.png 形式です。
+ページ番号は 3 桁 (1000 ページ以上は総ページ数の桁数) までゼロ埋めされます。
+
+GUI モードでは従来どおり、引数にファイルパスを指定するだけで起動できます。";
+        }
+
+
+        /********************************************************************************/
+        /*                             プライベートメソッド                             */
+        /********************************************************************************/
+        /// <summary>起動引数を解析する (エラーメッセージの指定値には <see cref="ArgumentErrorText"/> の印が付く)</summary>
+        /// <param name="args">起動引数</param>
+        /// <param name="options">解析結果</param>
+        /// <param name="errorMessage">解析失敗時のメッセージ</param>
+        /// <returns>true: バッチモードとして処理する</returns>
+        private static bool TryParseMarked(string[] args, out BatchCliOptions? options, out string? errorMessage)
+        {
             options = null;
             errorMessage = null;
 
@@ -92,62 +175,6 @@ namespace PdfConverter.Infrastructure
             return true;
         }
 
-        /// <summary>バッチモードのヘルプテキストを返す</summary>
-        /// <returns>ヘルプテキスト</returns>
-        public static string GetHelpText()
-        {
-            return @"PDF Converter - バッチ / ヘッドレスモード
-
-使い方:
-  ""PDF Converter.exe"" --output <フォルダー> [オプション] <ファイル> [<ファイル> ...]
-  ""PDF Converter.exe"" --export-pdf --output <フォルダーまたは.pdf> <Wordファイル> [...]
-
-必須:
-  --output, -o <path>       画像の出力先フォルダー、または PDF 出力先
-
-オプション:
-  --pages, -p <範囲>        出力ページ (例: 1-3,5。8- で 8 ページ目から最終ページまで)。省略時は全ページ
-  --format, -f <形式>       png / jpeg / bmp (省略時は保存済み設定)
-  --resolution-mode <方式>  default / width / height / dpi (省略時は保存済み設定)
-  --resolution, -r <数値>   解像度の数値 (省略時は保存済み設定)
-  --transparent             透明度を保持 (PNG のみ有効)
-  --no-transparent          白背景に合成して出力
-  --jpeg-quality <1-100>    JPEG の品質 (省略時は保存済み設定。JPEG のみ有効)
-  --password <文字列>       パスワード付き PDF を開くパスワード (全入力ファイルに使用)
-                            値は加工せず、次の引数を常にパスワードとして扱う
-                            コマンドラインは他のプロセスから見えるため、下の方式を推奨
-  --password-file <path>    パスワードをファイルから読み取る (UTF-8。末尾の改行は除く)
-  --password-env <変数名>   パスワードを環境変数から読み取る
-  --password-stdin          パスワードを標準入力の 1 行目から読み取る (UTF-8。パイプやリダイレクトで渡す)
-                            パスワード指定は --password / --password-file / --password-env / --password-stdin のうち 1 つだけ
-  --overwrite               既存ファイルを確認せず上書き
-  --export-pdf              Word を PDF として保存 (画像変換は行わない)
-  --quiet, -q               進捗メッセージを抑制
-  --help, -h, /?, --?        このヘルプを表示
-
-例:
-  ""PDF Converter.exe"" -o ""C:\out"" ""C:\docs\report.pdf""
-  ""PDF Converter.exe"" -o ""C:\out"" -f png -p 1-3 ""report.pdf""
-  ""PDF Converter.exe"" --export-pdf -o ""C:\out"" ""proposal.docx""
-  ""PDF Converter.exe"" -o ""C:\out"" -- ""C:\docs\a.pdf"" ""C:\docs\b.pdf""
-  pdfconv -o ""C:\out"" ""report.pdf""
-
-cmd や PowerShell から実行して終了を待ち、終了コードを受け取るには、同じフォルダーの pdfconv.exe を使います。
-pdfconv.exe はオプションをそのまま本体へ渡し、標準入出力も中継します (--password-stdin も使えます)。
-
-複数ファイルを同じ出力フォルダーへ保存する場合、各ファイルは
-<出力フォルダー>\<ファイル名>\<ファイル名>_page_001.png のようにサブフォルダーへ出力されます。
-別フォルダーの同名ファイルなど、出力先が重なる場合は 2 件目以降に _2、_3 を付けます (例: x、x_2)。
-入力が 1 件のみの場合は <出力フォルダー>\<ファイル名>_page_001.png 形式です。
-ページ番号は 3 桁 (1000 ページ以上は総ページ数の桁数) までゼロ埋めされます。
-
-GUI モードでは従来どおり、引数にファイルパスを指定するだけで起動できます。";
-        }
-
-
-        /********************************************************************************/
-        /*                             プライベートメソッド                             */
-        /********************************************************************************/
         /// <summary>バッチモードを示すスイッチが含まれるかどうかを判定する</summary>
         /// <param name="args">起動引数</param>
         /// <returns>true: バッチモードとして扱う</returns>
@@ -307,7 +334,7 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
 
                     if (!JpegQuality.TryParse(qualityValue, out int jpegQuality))
                     {
-                        errorMessage = $"JPEG 品質は {JpegQuality.Min}〜{JpegQuality.Max} の整数で指定してください: {qualityValue}";
+                        errorMessage = $"JPEG 品質は {JpegQuality.Min}〜{JpegQuality.Max} の整数で指定してください: {ArgumentErrorText.Mark(qualityValue)}";
                         return false;
                     }
 
@@ -368,7 +395,7 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
                     options.ResolutionValue = resolutionValue;
                     return true;
                 default:
-                    errorMessage = $"不明なオプションです: {arg}";
+                    errorMessage = $"不明なオプションです: {ArgumentErrorText.Mark(arg)}";
                     return false;
             }
         }
@@ -447,7 +474,9 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
 
             if (!bool.TryParse(inlineValue, out flag))
             {
-                errorMessage = $"オプション {arg} の値は true または false で指定してください。";
+                // --overwrite=abc の形式のため、オプション名は残して値だけに印を付ける
+                int separatorIndex = arg.IndexOf('=');
+                errorMessage = $"オプション {arg[..(separatorIndex + 1)]}{ArgumentErrorText.Mark(arg[(separatorIndex + 1)..])} の値は true または false で指定してください。";
                 return false;
             }
 
@@ -555,7 +584,7 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
                 return true;
             }
 
-            errorMessage = $"未対応の出力形式です: {value} (png / jpeg / bmp を指定してください)";
+            errorMessage = $"未対応の出力形式です: {ArgumentErrorText.Mark(value)} (png / jpeg / bmp を指定してください)";
             return false;
         }
 
@@ -580,7 +609,7 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
                 return true;
             }
 
-            errorMessage = $"未対応の解像度モードです: {value} (default / width / height / dpi を指定してください)";
+            errorMessage = $"未対応の解像度モードです: {ArgumentErrorText.Mark(value)} (default / width / height / dpi を指定してください)";
             return false;
         }
 
@@ -623,6 +652,20 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
             {
                 errorMessage = "--export-pdf では --pages は使用できません。";
                 return false;
+            }
+
+            // 総ページ数を超えるかどうかは文書を開くまで分からないため、ここでは書式だけを検証する
+            if (!string.IsNullOrWhiteSpace(options.PageRange))
+            {
+                try
+                {
+                    PageRangeParser.ValidateFormat(options.PageRange);
+                }
+                catch (FormatException ex)
+                {
+                    errorMessage = $"--pages の指定が不正です: {ArgumentErrorText.Mark(options.PageRange)} ({ArgumentErrorText.Mark(ex.Message)})";
+                    return false;
+                }
             }
 
             if (!options.ExportPdfOnly

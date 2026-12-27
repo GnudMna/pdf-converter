@@ -139,7 +139,7 @@ namespace PdfConverter.Views
             {
                 UpdateStatusText.Text = string.Empty;
                 _dialogService.ShowMessage(
-                    $"更新の確認に失敗しました。\n\n{ex.Message}",
+                    $"更新の確認に失敗しました。\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}",
                     "更新の確認",
                     DialogIcon.Error);
             }
@@ -313,7 +313,7 @@ namespace PdfConverter.Views
             {
                 UpdateStatusText.Text = string.Empty;
                 _dialogService.ShowMessage(
-                    $"設定のリセットに失敗しました。\n\n{ex.Message}",
+                    $"設定のリセットに失敗しました。\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}",
                     "設定のリセット",
                     DialogIcon.Error);
             }

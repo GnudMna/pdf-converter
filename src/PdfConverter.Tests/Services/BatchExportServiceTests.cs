@@ -104,6 +104,68 @@ namespace PdfConverter.Tests.Services
         }
 
         /// <summary>
+        /// 解像度の方式と数値の指定に応じて、保存済みの数値 (幅 800) か指定した方式の既定値を使うことを検証する
+        /// </summary>
+        [Theory]
+        [InlineData(null, null, ResolutionMode.Width, 800)]
+        [InlineData(ResolutionMode.Width, null, ResolutionMode.Width, 800)]
+        [InlineData(ResolutionMode.Height, null, ResolutionMode.Height, 1920)]
+        [InlineData(ResolutionMode.Dpi, null, ResolutionMode.Dpi, 150)]
+        [InlineData(ResolutionMode.Dpi, "300", ResolutionMode.Dpi, 300)]
+        [InlineData(null, "640", ResolutionMode.Width, 640)]
+        public async Task RunAsync_ResolutionOptions_ResolvesValueForMode(
+            ResolutionMode? modeOption,
+            string valueOption,
+            ResolutionMode expectedMode,
+            double expectedValue)
+        {
+            string outputDir = CreateTempDirectory();
+            string pdfPath = CreateTempPdfPath();
+            var pdfService = new Mock<IPdfConversionService>();
+            pdfService
+                .Setup(s => s.GetPdfPageCountAsync(pdfPath, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(1);
+
+            var documentService = new Mock<IDocumentPdfSourceService>();
+            documentService
+                .Setup(s => s.GetPdfPathAsync(pdfPath, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(pdfPath);
+
+            // 既定値 (幅 1080) と区別できるよう、保存済みの数値は別の値にする
+            var settings = ImageExportSettingsTestHelper.Create();
+            settings.SetupGet(s => s.ResolutionValue).Returns("800");
+
+            var service = CreateService(pdfService.Object, documentService.Object, settings.Object);
+            var options = new BatchCliOptions
+            {
+                OutputPath = outputDir,
+                ResolutionMode = modeOption,
+                ResolutionValue = valueOption,
+                Quiet = true,
+            };
+            options.InputFiles.Add(pdfPath);
+
+            int exitCode = await service.RunAsync(options, cancellationToken: TestContext.Current.CancellationToken);
+
+            Assert.Equal(BatchCliParser.SuccessExitCode, exitCode);
+            pdfService.Verify(
+                s => s.SavePdfPagesToImagesAsync(
+                    pdfPath,
+                    It.IsAny<IEnumerable<int>>(),
+                    outputDir,
+                    It.IsAny<string>(),
+                    It.IsAny<bool>(),
+                    expectedMode,
+                    expectedValue,
+                    It.IsAny<OutputImageFormat>(),
+                    It.IsAny<bool>(),
+                    It.IsAny<int>(),
+                    It.IsAny<IProgress<SaveProgressReport>>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+
+        /// <summary>
         /// 既存ファイルがあり上書き指定がない場合は失敗終了コードを返すことを検証する
         /// </summary>
         [Fact]
@@ -683,6 +745,75 @@ namespace PdfConverter.Tests.Services
 
             Assert.Equal(BatchCliParser.RuntimeErrorExitCode, exitCode);
             Assert.False(Directory.Exists(outputDir));
+        }
+
+        /// <summary>
+        /// 不正な --resolution は、文書を変換せずに引数エラーの終了コードを返すことを検証する
+        /// </summary>
+        [Theory]
+        [InlineData(null, "abc")]
+        [InlineData(null, "0")]
+        [InlineData(null, "")]
+        [InlineData(ResolutionMode.Dpi, "1201")]
+        [InlineData(ResolutionMode.Height, "30001")]
+        public async Task RunAsync_InvalidResolution_ReturnsInvalidArgumentsWithoutConversion(
+            ResolutionMode? modeOption,
+            string valueOption)
+        {
+            string outputDir = Path.Combine(CreateTempDirectory(), "out");
+            var documentService = new Mock<IDocumentPdfSourceService>(MockBehavior.Strict);
+            var service = CreateService(documentPdfSourceService: documentService.Object);
+            var options = new BatchCliOptions
+            {
+                OutputPath = outputDir,
+                ResolutionMode = modeOption,
+                ResolutionValue = valueOption,
+                Quiet = true,
+            };
+            options.InputFiles.Add(CreateTempWordPath());
+
+            int exitCode = await service.RunAsync(options, cancellationToken: TestContext.Current.CancellationToken);
+
+            Assert.Equal(BatchCliParser.InvalidArgumentsExitCode, exitCode);
+            Assert.False(Directory.Exists(outputDir));
+        }
+
+        /// <summary>
+        /// 解像度の数値を使わない PDF 出力と方式 default では、不正な --resolution を無視して成功することを検証する
+        /// </summary>
+        [Theory]
+        [InlineData(true, null)]
+        [InlineData(false, ResolutionMode.Default)]
+        public async Task RunAsync_UnusedInvalidResolution_ReturnsSuccess(bool exportPdfOnly, ResolutionMode? modeOption)
+        {
+            string outputDir = CreateTempDirectory();
+            string wordPath = CreateTempWordPath();
+            string pdfPath = CreateTempPdfPath();
+            var pdfService = new Mock<IPdfConversionService>();
+            pdfService
+                .Setup(s => s.GetPdfPageCountAsync(pdfPath, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(1);
+
+            var documentService = new Mock<IDocumentPdfSourceService>();
+            documentService
+                .Setup(s => s.GetPdfPathAsync(wordPath, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(pdfPath);
+
+            var service = CreateService(pdfService.Object, documentService.Object);
+            var options = new BatchCliOptions
+            {
+                OutputPath = outputDir,
+                ExportPdfOnly = exportPdfOnly,
+                ResolutionMode = modeOption,
+                ResolutionValue = "abc",
+                Quiet = true,
+            };
+            options.InputFiles.Add(wordPath);
+
+            int exitCode = await service.RunAsync(options, cancellationToken: TestContext.Current.CancellationToken);
+
+            Assert.Equal(BatchCliParser.SuccessExitCode, exitCode);
+            documentService.Verify(s => s.GetPdfPathAsync(wordPath, It.IsAny<CancellationToken>()), Times.Once);
         }
 
 
