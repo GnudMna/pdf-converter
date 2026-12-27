@@ -24,6 +24,25 @@ namespace PdfConverter.Services
         /// <inheritdoc/>
         public void CopyImage(BitmapSource image, bool preserveTransparency)
         {
+            DataObject data = CreateDataObject(image, preserveTransparency);
+
+            Clipboard.Clear();
+            Clipboard.SetDataObject(data, copy: true);
+        }
+
+
+        /********************************************************************************/
+        /*                                 内部メソッド                                 */
+        /********************************************************************************/
+        /// <summary>
+        /// クリップボードに載せるデータを組み立てる
+        /// </summary>
+        /// <remarks>単体テストが実際のクリップボードを書き換えずに内容を検証できるように、コピー処理と分けている</remarks>
+        /// <param name="image">コピーする画像</param>
+        /// <param name="preserveTransparency"><c>true</c> の場合は透明度を保持する</param>
+        /// <returns>クリップボードに載せるデータ</returns>
+        internal static DataObject CreateDataObject(BitmapSource image, bool preserveTransparency)
+        {
             var data = new DataObject();
 
             if (preserveTransparency)
@@ -36,8 +55,7 @@ namespace PdfConverter.Services
             // PNG を読めない貼り付け先向けの標準ビットマップ。透明部分が黒にならないよう白背景に合成する
             data.SetImage(ImageBitmapHelper.ApplyTransparency(image, preserveTransparency: false));
 
-            Clipboard.Clear();
-            Clipboard.SetDataObject(data, copy: true);
+            return data;
         }
 
 
