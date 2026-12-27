@@ -1,5 +1,7 @@
 using System;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using PdfConverter.Services;
 
@@ -78,6 +80,8 @@ namespace PdfConverter.Views
                 NoButton.Visibility = Visibility.Collapsed;
             }
 
+            ApplyKeyboardButtons(icon, showNoButton);
+
             string? detail = GetDetailMessage(message);
             if (!string.IsNullOrEmpty(detail))
             {
@@ -112,6 +116,38 @@ namespace PdfConverter.Views
             Result = false;
             DialogResult = false;
             Close();
+        }
+
+        /// <summary>
+        /// Esc と Enter に対応するボタンを設定する
+        /// </summary>
+        /// <param name="icon">表示するアイコン</param>
+        /// <param name="showNoButton">否定ボタンを表示するかどうか</param>
+        private void ApplyKeyboardButtons(DialogIcon icon, bool showNoButton)
+        {
+            (bool cancelWithNo, bool defaultToNo) = SelectKeyboardButtons(icon, showNoButton);
+            Button cancelButton = cancelWithNo ? NoButton : YesButton;
+            cancelButton.IsCancel = true;
+
+            Button defaultButton = defaultToNo ? NoButton : YesButton;
+            defaultButton.IsDefault = true;
+
+            // Enter で押されるボタンが分かるように、開いた直後のフォーカスを合わせる
+            FocusManager.SetFocusedElement(this, defaultButton);
+        }
+
+        /// <summary>
+        /// Esc と Enter に割り当てるボタンを決める<br/>
+        /// Esc は否定ボタン (OK のみの場合は OK ボタン)。Enter の既定は、警告の確認では取り消せない操作を避けるため否定ボタン、それ以外は肯定ボタン
+        /// </summary>
+        /// <param name="icon">表示するアイコン</param>
+        /// <param name="showNoButton">否定ボタンを表示するかどうか</param>
+        /// <returns>Esc と Enter のそれぞれに否定ボタンを割り当てるかどうか</returns>
+        internal static (bool CancelWithNo, bool DefaultToNo) SelectKeyboardButtons(DialogIcon icon, bool showNoButton)
+        {
+            // アイコン未指定は警告アイコンで表示するため、警告と同じ扱いにする
+            bool isWarning = icon is DialogIcon.Warning or DialogIcon.None;
+            return (showNoButton, showNoButton && isWarning);
         }
 
         /// <summary>

@@ -171,6 +171,7 @@
                                 AutomationProperties.HelpText="同梱しているオープンソース ソフトウェアのライセンス全文 (THIRD-PARTY-NOTICES.txt) を開きます。" />
                         <Button Content="閉じる"
                                 MinWidth="100"
+                                IsCancel="True"
                                 Click="CloseButton_Click"
                                 Style="{StaticResource PrimaryButton}" />
                     </StackPanel>
