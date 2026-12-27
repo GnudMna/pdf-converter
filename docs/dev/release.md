@@ -58,7 +58,7 @@ publish・`THIRD-PARTY-NOTICES.txt` の生成・ドキュメントの複製は `
 
 `scripts/publish/build-user-docs.ps1` が `docs/user/` を HTML 化する。
 
-- 原稿を `artifacts/user-docs-src/` に複製し、`CHANGELOG.md` から利用者向けの `changelog.md` を作ってから `artifacts/user-docs/` へビルドする。`CHANGELOG.md` は最初の `## ` 見出しより前 (書き方の規約) を除き、リンクを書き換える
+- 原稿を `artifacts/user-docs-src/` に複製し、`CHANGELOG.md` から利用者向けの `changelog.md` を作ってから `artifacts/user-docs/` へビルドする。`CHANGELOG.md` は最初の `## ` 見出しより前 (書き方への案内) を除き、リンクを書き換える
 - mdBook は版によって出力のファイル名と同梱素材が変わるため、`$script:UserDocsMdBookVersion` (0.5.4) に固定している。異なる版ではエラーにする
 - ビルド後に、必要なページ (`$script:UserDocsRequiredPages`)・リンク切れ・同梱素材を検証する。`docs/user/` にページを足したら、`SUMMARY.md` とあわせて `$script:UserDocsRequiredPages` にも追加する
 

@@ -67,7 +67,7 @@ git branch -m <prefix>/<kebab-case>
 - コミットメッセージは `<Type>: <日本語の要約>`。Type は上表の `Feat` / `Update` / `Fix` / `Refactor` / `Test` / `Docs` / `Chore` / `Security` (リリースは `Release: vX.Y.Z`)
 - 要約は体言止めで、不具合は症状と修正を書く (例: `Fix: ページ範囲の入力で全角のハイフンを受け付けない問題を修正`)。句点は付けない
 - 1 コミット 1 目的にする。コードを変えたら、対応するテストと [ドキュメント同期](#ドキュメント同期) の対象を同じコミットに含める
-- 利用者に影響する変更は `CHANGELOG.md` の `Unreleased` に同じコミットで追記する。書き方は `CHANGELOG.md` 冒頭の規約に従う
+- 利用者に影響する変更は `CHANGELOG.md` の `Unreleased` に同じコミットで追記する。書き方は [変更履歴の書き方](#変更履歴の書き方) に従う
 - [Git フック](testing.md#git-フック) を有効にしておく。`--no-verify` や `PDF_CONVERTER_SKIP_HOOK` でのスキップは、原因が分かっていて Pull Request に理由を書けるときだけにする
 
 ### Pull Request
@@ -121,6 +121,30 @@ git branch -m <prefix>/<kebab-case>
 
 `docs/user/` はインストーラーに同梱してオフラインで読むため、`docs/user/` の外へ相対リンクしない。`docs/user/changelog.md` は `CHANGELOG.md` を取り込むだけのため編集しない。
 
+## 変更履歴の書き方
+
+`CHANGELOG.md` は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) の形式に従い、バージョン番号は [Semantic Versioning](https://semver.org/lang/ja/) に準拠する。
+
+各リリースは次の節で分類する (該当が無い節は省略する)。
+
+| 節 | 内容 |
+| :--- | :--- |
+| **Breaking changes** | 互換性のない変更 (操作・設定・出力) と移行方法 |
+| **Settings** | ユーザー設定 (`user.config`) の引き継ぎ・初期化に関する変更 |
+| **Added** | 新機能 |
+| **Changed** | 既存機能の変更 |
+| **Fixed** | 不具合修正 |
+| **Security** | 脆弱性・防御の強化 |
+| **Removed** | 削除した機能 |
+
+項目は次のとおり書く。
+
+- 利用者に影響する変更だけを書く。テスト・リファクタリング・ビルド用スクリプト・ドキュメント整理・依存更新など、利用者から見えない変更は書かない (セキュリティ修正の依存更新は除く)
+- 1 項目 1 文で、100 字程度までにする。補足は入れ子の箇条書きにする
+- 文末は「〜した」とせず、「〜を追加」「〜を修正」のように体言止めにする (動詞は「〜する」の形)
+- 利用者から見た症状と、変更後の挙動を書く。原因や内部実装の説明は書かない
+- クラス名・メソッド名などの識別子の列挙は避け、画面の表示名・CLI オプション・ファイル名など、利用者が目にするものだけ書く
+
 ## 依存パッケージの更新
 
 | パッケージ | 注意点 |
@@ -128,7 +152,7 @@ git branch -m <prefix>/<kebab-case>
 | PDFiumCore | ネイティブ DLL は [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries/releases) のビルド。`scripts/publish/licenses/PDFium.txt` を同じ版のリリースに含まれるライセンスに差し替える。不一致は `generate-third-party-notices.ps1` がエラーにする |
 | そのほかの NuGet パッケージ | 更新後に `README.md` のオープンソース一覧の版を合わせる。ライセンスが変わっていないか確かめる |
 | dotnet ローカルツール | `dotnet-tools.json` (カバレッジの計測・レポート生成)。`dotnet tool update <パッケージ名>` で更新する |
-| .NET SDK | 最低版は `global.json` で固定している。コード解析のレベル (`AnalysisLevel`) は SDK の版に固定しているため、SDK を上げるときは `src/Directory.Build.props` の値と、増えたルールの警告を確かめる |
+| .NET SDK | 最低版は `global.json` で固定している。メジャー版を上げるときは、`scripts/common/build-common.ps1` の `$script:RequiredDotNetSdkMajor`、`scripts/` の各スクリプト冒頭の「必要環境」のコメント、`README.md`・`CLAUDE.md`・[開発環境とビルド](setup.md#必要なツール) の記載も合わせる。コード解析のレベルは `src/Directory.Build.props` の `AnalysisLevel` で固定しており、SDK を上げただけではルールは増えない。レベルを上げるときは、増えた警告を確かめる |
 
 NuGet パッケージを変えたら、`dotnet restore src/PdfConverter.slnx -p:Platform=x64` で `packages.lock.json` を更新し、同じ変更に含める ([依存パッケージのロック](setup.md#依存パッケージのロック) を参照)。
 

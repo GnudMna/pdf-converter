@@ -106,7 +106,7 @@ dotnet build src/PdfConverter.slnx -c Release -p:Platform=x64
 | [アーキテクチャ](docs/dev/architecture.md) | 起動の流れ・DI・MVVM と Coordinator・各サービスの責務・ファイルの置き場所 |
 | [テスト](docs/dev/testing.md) | 単体テストの実行と書き方 |
 | [インストーラーとリリース](docs/dev/release.md) | インストーラー・ポータブル版の作成・同梱ドキュメント・サードパーティ通知・リリース手順 |
-| [開発の進め方](docs/dev/contributing.md) | ブランチ・コミット・コーディング規約・ドキュメント同期・依存パッケージの更新 |
+| [開発の進め方](docs/dev/contributing.md) | ブランチ・コミット・コーディング規約・ドキュメント同期・変更履歴の書き方・依存パッケージの更新 |
 
 ## ライセンス
 

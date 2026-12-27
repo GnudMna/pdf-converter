@@ -59,7 +59,7 @@ Claude Code では、`.claude/settings.json` の PostToolUse フック (`.claude
 
 `src/Directory.Build.props` の `RestorePackagesWithLockFile` で、推移的な依存も含めて各プロジェクトの `packages.lock.json` に版を固定している。`RuntimeIdentifiers` に `win-x64` と `win-x86` を両方指定しているため、どちらのプラットフォームで復元してもロックファイルは同じになる。
 
-`build.ps1` と `build-installer.ps1` は locked mode で復元し、ロックファイルと食い違うとエラー (NU1004 など) にする。`PackageReference` を変えたら、次でロックファイルを更新して同じ変更に含める。
+`build.ps1` と、配布物を作る `build-installer.ps1`・`build-portable.ps1` は locked mode で復元し、ロックファイルと食い違うとエラー (NU1004 など) にする。`PackageReference` を変えたら、次でロックファイルを更新して同じ変更に含める。
 
 ```powershell
 dotnet restore src/PdfConverter.slnx -p:Platform=x64
@@ -69,7 +69,7 @@ dotnet restore src/PdfConverter.slnx -p:Platform=x64
 
 ビルド出力の `PDF Converter.exe` を起動する。Visual Studio から実行する場合は、構成を `x64` または `x86` にする。
 
-VS Code では `.vscode/launch.json` の次の構成でデバッグできる (いずれも Debug / x64 でビルドしてから起動する)。
+VS Code では `.vscode/launch.json` の次の構成でデバッグできる (いずれも Debug / x64 でビルドしてから起動する。構成名の末尾の `(Debug / x64)` などは省いて示す)。
 
 | 構成 | 内容 |
 | :--- | :--- |
