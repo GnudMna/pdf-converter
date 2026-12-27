@@ -483,7 +483,7 @@ namespace PdfConverter.ViewModels.Coordinators
         /// <param name="operationGeneration">操作世代番号</param>
         /// <param name="showFieldValidation">入力欄の検証メッセージを表示するかどうか</param>
         /// <param name="manageBusyState">処理中フラグとキャンセルソースのライフサイクルをこのメソッドで管理するかどうか</param>
-        /// <param name="useDisplayedPage">入力欄ではなく、描画に成功済みのページを再描画するかどうか (未描画の場合は入力値を使う)</param>
+        /// <param name="useDisplayedPage">入力欄ではなく、プレビュー対象のページを再描画するかどうか (未描画の場合は入力値を使う)</param>
         /// <param name="keepNotices">短時間で完了した場合に、警告・エラーの表示を残すかどうか</param>
         /// <returns>非同期操作のタスク</returns>
         private async Task ConvertAsync(
@@ -514,6 +514,7 @@ namespace PdfConverter.ViewModels.Coordinators
                 host.SetStatus("プレビュー生成中...", StatusKind.Progress);
             }
 
+            int renderingPageNumber = 0;
             try
             {
                 PreviewPageNumberResolver.Result page = PreviewPageNumberResolver.Resolve(useDisplayedPage, host.DisplayedPageNumber, host.PageNumber, host.PageCount);
@@ -555,6 +556,7 @@ namespace PdfConverter.ViewModels.Coordinators
                     return;
                 }
 
+                renderingPageNumber = page.PageNumber;
                 int pageIndex = page.PageNumber - 1;
                 ResolutionMode resolutionMode = host.ResolutionMode;
                 bool preserveTransparency = host.PreserveTransparency;
@@ -608,6 +610,8 @@ namespace PdfConverter.ViewModels.Coordinators
                     return;
                 }
 
+                MoveToFailedPage(host, renderingPageNumber);
+
                 if (manageBusyState)
                 {
                     uiFeedback?.CompleteError($"プレビューの生成中にエラーが発生しました: {ExceptionFormattingHelper.GetUserMessage(ex)}");
@@ -633,6 +637,26 @@ namespace PdfConverter.ViewModels.Coordinators
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// 別のページの描画に失敗した場合に、前後移動の起点を失敗したページに移す
+        /// </summary>
+        /// <remarks>
+        /// 起点が描画に成功したページのままだと、前後の移動が同じページの失敗を繰り返して先へ進めない<br/>
+        /// 失敗したページの番号で前のページの画像を表示・コピーできないよう、画像も消去する
+        /// </remarks>
+        /// <param name="host">メインビューモデル</param>
+        /// <param name="failedPageNumber">描画に失敗したページ番号 (1 始まり。描画の開始前に失敗した場合は 0)</param>
+        private static void MoveToFailedPage(IPreviewCoordinatorHost host, int failedPageNumber)
+        {
+            if (failedPageNumber <= 0 || failedPageNumber == host.DisplayedPageNumber)
+            {
+                return;
+            }
+
+            host.PreviewImage = null;
+            host.DisplayedPageNumber = failedPageNumber;
         }
 
         /// <summary>

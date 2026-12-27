@@ -255,6 +255,101 @@ namespace PdfConverter.Tests.ViewModels.Coordinators
         }
 
         /// <summary>
+        /// 描画に失敗したページは前のページの画像を残さず、続けて同じ方向へ移動すると次のページを表示することを検証する
+        /// </summary>
+        /// <param name="forward"><c>true</c>: 次へ移動する / <c>false</c>: 前へ移動する</param>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task GoToAdjacentPageAsync_AfterRenderFailure_SkipsFailedPage(bool forward)
+        {
+            var coordinator = CreateCoordinator(out var pdf);
+            var host = CreateLoadedHost();
+            int startPage = forward ? 1 : 3;
+            host.PageCount = 3;
+            host.PageNumber = startPage.ToString(System.Globalization.CultureInfo.CurrentCulture);
+            host.DisplayedPageNumber = startPage;
+            System.Windows.Media.Imaging.BitmapSource startBitmap = null;
+            System.Windows.Media.Imaging.BitmapSource nextBitmap = null;
+            StaTestHelper.Run(() =>
+            {
+                startBitmap = BitmapTestHelper.CreateBitmap();
+                nextBitmap = BitmapTestHelper.CreateBitmap();
+            });
+            host.PreviewImage = startBitmap;
+            SetupPreview(pdf, CreatePreview(nextBitmap));
+            pdf.Setup(p => p.RenderPdfPagePreviewAsync(
+                    It.IsAny<string>(),
+                    1,
+                    It.IsAny<Models.ResolutionMode>(),
+                    It.IsAny<double>(),
+                    It.IsAny<bool>(),
+                    It.IsAny<int>(),
+                    It.IsAny<int>(),
+                    It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("render failed"));
+            Func<Task> move = forward
+                ? () => coordinator.GoToNextPageAsync(host)
+                : () => coordinator.GoToPreviousPageAsync(host);
+
+            try
+            {
+                await move();
+
+                Assert.Equal(2, host.CurrentPreviewPage);
+                Assert.Null(host.PreviewImage);
+                Assert.Equal(StatusKind.Error, host.StatusKind);
+
+                await move();
+
+                Assert.Equal(forward ? 3 : 1, host.CurrentPreviewPage);
+                Assert.Same(nextBitmap, host.PreviewImage);
+            }
+            finally
+            {
+                File.Delete(host.FilePath);
+            }
+        }
+
+        /// <summary>
+        /// 表示中のページの再描画に失敗した場合は、表示中の画像を残すことを検証する
+        /// </summary>
+        [Fact]
+        public async Task RefreshIfLoadedAsync_DisplayedPageRenderFailure_KeepsPreviewImage()
+        {
+            var coordinator = CreateCoordinator(out var pdf);
+            var host = CreateLoadedHost();
+            host.PageCount = 3;
+            host.DisplayedPageNumber = 2;
+            System.Windows.Media.Imaging.BitmapSource bitmap = null;
+            StaTestHelper.Run(() => bitmap = BitmapTestHelper.CreateBitmap());
+            host.PreviewImage = bitmap;
+            pdf.Setup(p => p.RenderPdfPagePreviewAsync(
+                    It.IsAny<string>(),
+                    1,
+                    It.IsAny<Models.ResolutionMode>(),
+                    It.IsAny<double>(),
+                    It.IsAny<bool>(),
+                    It.IsAny<int>(),
+                    It.IsAny<int>(),
+                    It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("render failed"));
+
+            try
+            {
+                await coordinator.RefreshIfLoadedAsync(host);
+
+                Assert.Same(bitmap, host.PreviewImage);
+                Assert.Equal(2, host.DisplayedPageNumber);
+                Assert.Equal(StatusKind.Error, host.StatusKind);
+            }
+            finally
+            {
+                File.Delete(host.FilePath);
+            }
+        }
+
+        /// <summary>
         /// プレビュー切り替えが短時間で完了した場合は処理中 UI を出さないことを検証する
         /// </summary>
         [Fact]

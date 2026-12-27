@@ -36,7 +36,7 @@ namespace PdfConverter.ViewModels
         /// <summary>表示ページ番号の入力値</summary>
         private string _pageNumber = "1";
 
-        /// <summary>プレビューの描画に成功したページ番号 (未描画の場合は 0)</summary>
+        /// <summary>プレビュー対象のページ番号 (描画に成功または失敗したページ。未描画の場合は 0)</summary>
         private int _displayedPageNumber;
 
         /// <summary>表示ページ番号の入力エラーメッセージ</summary>
@@ -216,7 +216,7 @@ namespace PdfConverter.ViewModels
             }
         }
 
-        /// <summary>プレビューの描画に成功したページ番号 (1 始まり、未描画の場合は 0)</summary>
+        /// <summary>プレビュー対象のページ番号 (描画に成功または失敗したページ。1 始まり、未描画の場合は 0)</summary>
         public int DisplayedPageNumber
         {
             get => _displayedPageNumber;

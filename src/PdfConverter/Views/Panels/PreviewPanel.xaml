@@ -172,8 +172,19 @@
                                    FontSize="12"
                                    Margin="0,6,0,0"
                                    TextAlignment="Center"
-                                   HorizontalAlignment="Center"
-                                   Style="{StaticResource HintText}" />
+                                   HorizontalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <!-- ページの描画に失敗した場合は読み込み済みのため、ファイルの選択を促さない -->
+                                        <DataTrigger Binding="{Binding DisplayedPageNumber}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </StackPanel>
                 </Grid>
             </Border>
