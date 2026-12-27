@@ -171,7 +171,7 @@ namespace PdfConverter.Services
             catch (Win32Exception ex)
             {
                 ShowMessage(
-                    $"ドキュメントを開けませんでした。\n\n{ex.Message}",
+                    $"ドキュメントを開けませんでした。\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}",
                     "ドキュメント",
                     DialogIcon.Error);
             }

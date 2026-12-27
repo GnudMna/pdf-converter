@@ -87,7 +87,7 @@ namespace PdfConverter.Infrastructure
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
-                errorMessage = $"パスワードファイルを読み取れませんでした: {path} ({ex.Message})";
+                errorMessage = $"パスワードファイルを読み取れませんでした: {path} ({ExceptionFormattingHelper.GetUserMessage(ex)})";
                 return false;
             }
         }
@@ -109,7 +109,7 @@ namespace PdfConverter.Infrastructure
             }
             catch (Exception ex) when (ex is IOException or InvalidOperationException)
             {
-                errorMessage = $"標準入力からパスワードを読み取れませんでした: {ex.Message}";
+                errorMessage = $"標準入力からパスワードを読み取れませんでした: {ExceptionFormattingHelper.GetUserMessage(ex)}";
                 return false;
             }
         }

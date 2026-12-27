@@ -72,7 +72,7 @@ namespace PdfConverter.Services
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             {
-                errorMessage = $"新しい版のファイル一覧を読み込めません。\n\n{ex.Message}";
+                errorMessage = $"新しい版のファイル一覧を読み込めません。\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}";
                 return false;
             }
 
@@ -130,8 +130,8 @@ namespace PdfConverter.Services
                 ApplicationLogger.Error("Update", "Failed to replace the portable application files; rolling back", ex);
                 bool restored = Rollback(target, backupDirectory, movedFiles, copiedFiles);
                 errorMessage = restored
-                    ? $"ファイルを置き換えられなかったため、更新を取り消しました。\n\n{ex.Message}"
-                    : $"ファイルを置き換えられず、一部のファイルを元に戻せませんでした。退避したファイルは次のフォルダーにあります:\n{backupDirectory}\n\n{ex.Message}";
+                    ? $"ファイルを置き換えられなかったため、更新を取り消しました。\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}"
+                    : $"ファイルを置き換えられず、一部のファイルを元に戻せませんでした。退避したファイルは次のフォルダーにあります:\n{backupDirectory}\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}";
                 return false;
             }
 

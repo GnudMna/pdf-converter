@@ -259,7 +259,7 @@ namespace PdfConverter.Infrastructure
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or FileNotFoundException)
             {
                 ApplicationLogger.Error("Update", $"Failed to restart the application: {appPath}", ex);
-                ShowError($"PDF Converter を起動できませんでした。\n\n{appPath}\n\n{ex.Message}");
+                ShowError($"PDF Converter を起動できませんでした。\n\n{appPath}\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}");
             }
         }
 

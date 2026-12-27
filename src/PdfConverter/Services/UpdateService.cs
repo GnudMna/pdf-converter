@@ -199,7 +199,7 @@ namespace PdfConverter.Services
             }
             catch (Exception ex)
             {
-                return UpdateCheckResult.Failed($"最新版の照会に失敗しました。\n\n{ex.Message}");
+                return UpdateCheckResult.Failed($"最新版の照会に失敗しました。\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}");
             }
         }
 
@@ -336,7 +336,7 @@ namespace PdfConverter.Services
             catch (Exception ex)
             {
                 TryDelete(destinationPath);
-                return UpdateApplyResult.Failed($"更新の適用に失敗しました。\n\n{ex.Message}");
+                return UpdateApplyResult.Failed($"更新の適用に失敗しました。\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}");
             }
         }
 
@@ -393,7 +393,7 @@ namespace PdfConverter.Services
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             {
                 TryDeleteDirectory(stagingDir);
-                return UpdateApplyResult.Failed($"ポータブル版の展開に失敗しました。\n\n{ex.Message}");
+                return UpdateApplyResult.Failed($"ポータブル版の展開に失敗しました。\n\n{ExceptionFormattingHelper.GetUserMessage(ex)}");
             }
             finally
             {
