@@ -39,57 +39,23 @@ namespace PdfConverter.Infrastructure
         /// <returns>true: バッチモードとして処理する (解析失敗を含む) / false: GUI 起動</returns>
         public static bool TryParse(string[] args, out BatchCliOptions? options, out string? errorMessage)
         {
-            options = null;
-            errorMessage = null;
+            return TryParse(args, out options, out errorMessage, out _);
+        }
 
-            if (args == null || args.Length == 0)
-            {
-                return false;
-            }
-
-            if (!ContainsBatchSwitch(args))
-            {
-                return false;
-            }
-
-            options = new BatchCliOptions();
-            bool parsingOptions = true;
-
-            for (int index = 0; index < args.Length; index++)
-            {
-                string arg = args[index];
-                if (string.IsNullOrWhiteSpace(arg))
-                {
-                    continue;
-                }
-
-                if (parsingOptions && arg == "--")
-                {
-                    parsingOptions = false;
-                    continue;
-                }
-
-                if (parsingOptions && IsSwitch(arg))
-                {
-                    if (!TryParseSwitch(args, ref index, options, out errorMessage))
-                    {
-                        options = null;
-                        return true;
-                    }
-
-                    continue;
-                }
-
-                options.InputFiles.Add(arg.Trim().Trim('"'));
-            }
-
-            if (!Validate(options, out errorMessage))
-            {
-                options = null;
-                return true;
-            }
-
-            return true;
+        /// <summary>
+        /// 起動引数を解析し、解析失敗時は指定値を伏せたログ用のメッセージも返す
+        /// </summary>
+        /// <param name="args">起動引数</param>
+        /// <param name="options">解析結果 (GUI 起動の場合と解析失敗時は <c>null</c>)</param>
+        /// <param name="errorMessage">解析失敗時のメッセージ (成功時と GUI 起動の場合は <c>null</c>)</param>
+        /// <param name="logMessage">解析失敗時のログ用メッセージ (成功時と GUI 起動の場合は <c>null</c>)</param>
+        /// <returns>true: バッチモードとして処理する (解析失敗を含む) / false: GUI 起動</returns>
+        public static bool TryParse(string[] args, out BatchCliOptions? options, out string? errorMessage, out string? logMessage)
+        {
+            bool isBatch = TryParseMarked(args, out options, out string? marked);
+            errorMessage = marked == null ? null : ArgumentErrorText.ForDisplay(marked);
+            logMessage = marked == null ? null : ArgumentErrorText.ForLog(marked);
+            return isBatch;
         }
 
         /// <summary>バッチモードのヘルプテキストを返す</summary>
@@ -149,6 +115,66 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
         /********************************************************************************/
         /*                             プライベートメソッド                             */
         /********************************************************************************/
+        /// <summary>起動引数を解析する (エラーメッセージの指定値には <see cref="ArgumentErrorText"/> の印が付く)</summary>
+        /// <param name="args">起動引数</param>
+        /// <param name="options">解析結果</param>
+        /// <param name="errorMessage">解析失敗時のメッセージ</param>
+        /// <returns>true: バッチモードとして処理する</returns>
+        private static bool TryParseMarked(string[] args, out BatchCliOptions? options, out string? errorMessage)
+        {
+            options = null;
+            errorMessage = null;
+
+            if (args == null || args.Length == 0)
+            {
+                return false;
+            }
+
+            if (!ContainsBatchSwitch(args))
+            {
+                return false;
+            }
+
+            options = new BatchCliOptions();
+            bool parsingOptions = true;
+
+            for (int index = 0; index < args.Length; index++)
+            {
+                string arg = args[index];
+                if (string.IsNullOrWhiteSpace(arg))
+                {
+                    continue;
+                }
+
+                if (parsingOptions && arg == "--")
+                {
+                    parsingOptions = false;
+                    continue;
+                }
+
+                if (parsingOptions && IsSwitch(arg))
+                {
+                    if (!TryParseSwitch(args, ref index, options, out errorMessage))
+                    {
+                        options = null;
+                        return true;
+                    }
+
+                    continue;
+                }
+
+                options.InputFiles.Add(arg.Trim().Trim('"'));
+            }
+
+            if (!Validate(options, out errorMessage))
+            {
+                options = null;
+                return true;
+            }
+
+            return true;
+        }
+
         /// <summary>バッチモードを示すスイッチが含まれるかどうかを判定する</summary>
         /// <param name="args">起動引数</param>
         /// <returns>true: バッチモードとして扱う</returns>
@@ -308,7 +334,7 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
 
                     if (!JpegQuality.TryParse(qualityValue, out int jpegQuality))
                     {
-                        errorMessage = $"JPEG 品質は {JpegQuality.Min}〜{JpegQuality.Max} の整数で指定してください: {qualityValue}";
+                        errorMessage = $"JPEG 品質は {JpegQuality.Min}〜{JpegQuality.Max} の整数で指定してください: {ArgumentErrorText.Mark(qualityValue)}";
                         return false;
                     }
 
@@ -369,7 +395,7 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
                     options.ResolutionValue = resolutionValue;
                     return true;
                 default:
-                    errorMessage = $"不明なオプションです: {arg}";
+                    errorMessage = $"不明なオプションです: {ArgumentErrorText.Mark(arg)}";
                     return false;
             }
         }
@@ -448,7 +474,9 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
 
             if (!bool.TryParse(inlineValue, out flag))
             {
-                errorMessage = $"オプション {arg} の値は true または false で指定してください。";
+                // --overwrite=abc の形式のため、オプション名は残して値だけに印を付ける
+                int separatorIndex = arg.IndexOf('=');
+                errorMessage = $"オプション {arg[..(separatorIndex + 1)]}{ArgumentErrorText.Mark(arg[(separatorIndex + 1)..])} の値は true または false で指定してください。";
                 return false;
             }
 
@@ -556,7 +584,7 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
                 return true;
             }
 
-            errorMessage = $"未対応の出力形式です: {value} (png / jpeg / bmp を指定してください)";
+            errorMessage = $"未対応の出力形式です: {ArgumentErrorText.Mark(value)} (png / jpeg / bmp を指定してください)";
             return false;
         }
 
@@ -581,7 +609,7 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
                 return true;
             }
 
-            errorMessage = $"未対応の解像度モードです: {value} (default / width / height / dpi を指定してください)";
+            errorMessage = $"未対応の解像度モードです: {ArgumentErrorText.Mark(value)} (default / width / height / dpi を指定してください)";
             return false;
         }
 
@@ -635,7 +663,7 @@ GUI モードでは従来どおり、引数にファイルパスを指定する�
                 }
                 catch (FormatException ex)
                 {
-                    errorMessage = $"--pages の指定が不正です: {options.PageRange} ({ex.Message})";
+                    errorMessage = $"--pages の指定が不正です: {ArgumentErrorText.Mark(options.PageRange)} ({ArgumentErrorText.Mark(ex.Message)})";
                     return false;
                 }
             }

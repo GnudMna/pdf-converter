@@ -41,8 +41,9 @@ namespace PdfConverter.Infrastructure.Startup
         /// </remarks>
         /// <param name="options">解析済みのオプション。起動引数が不正な場合は <c>null</c></param>
         /// <param name="parseError">起動引数が不正な場合のエラーメッセージ</param>
+        /// <param name="parseErrorLog">指定値を伏せた、ログに記録するエラーメッセージ</param>
         /// <returns>プロセス終了コード</returns>
-        public int Run(BatchCliOptions? options, string? parseError)
+        public int Run(BatchCliOptions? options, string? parseError, string? parseErrorLog)
         {
             GlobalExceptionHandler.IsHeadless = true;
             IServiceProvider? serviceProvider = null;
@@ -51,14 +52,17 @@ namespace PdfConverter.Infrastructure.Startup
             {
                 if (options == null)
                 {
+                    // コンソールが無い (タスク スケジューラなど) と表示されないため、原因をログにも残す
+                    ApplicationLogger.Error("Batch", $"Invalid arguments: {parseErrorLog}");
                     BatchConsoleHelper.WriteErrorLine(parseError);
                     BatchConsoleHelper.WriteLine(string.Empty);
                     BatchConsoleHelper.WriteLine(BatchCliParser.GetHelpText());
                     return BatchCliParser.InvalidArgumentsExitCode;
                 }
 
-                if (!BatchPasswordResolver.TryResolve(options, Console.OpenStandardInput, Environment.GetEnvironmentVariable, out string? passwordError))
+                if (!BatchPasswordResolver.TryResolve(options, Console.OpenStandardInput, Environment.GetEnvironmentVariable, out string? passwordError, out string? passwordErrorLog))
                 {
+                    ApplicationLogger.Error("Batch", $"Password not resolved: {passwordErrorLog}");
                     BatchConsoleHelper.WriteErrorLine(passwordError);
                     return BatchCliParser.InvalidArgumentsExitCode;
                 }

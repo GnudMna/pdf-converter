@@ -46,9 +46,9 @@ namespace PdfConverter
             UserSettingsBootstrapResult settingsBootstrap = UserSettingsInitializer.Initialize();
             CleanupPreviousRunFiles();
 
-            if (BatchCliParser.TryParse(e.Args, out BatchCliOptions? batchOptions, out string? parseError))
+            if (BatchCliParser.TryParse(e.Args, out BatchCliOptions? batchOptions, out string? parseError, out string? parseErrorLog))
             {
-                RunWithoutMainWindow(() => new BatchStartup(settingsBootstrap).Run(batchOptions, parseError));
+                RunWithoutMainWindow(() => new BatchStartup(settingsBootstrap).Run(batchOptions, parseError, parseErrorLog));
                 return;
             }
 

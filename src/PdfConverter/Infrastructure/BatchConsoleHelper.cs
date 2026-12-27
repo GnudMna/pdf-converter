@@ -89,16 +89,14 @@ namespace PdfConverter.Infrastructure
                     return;
                 }
 
-                if (!AttachConsole(AttachParentProcess))
-                {
-                    AllocConsole();
-                }
-
+                // 親のコンソールが無い場合 (タスク スケジューラなど) も、ウィンドウを表示しないため新しいコンソールは作らない
+                // リダイレクト・パイプで引き継いだ出力先があれば書き込み、無ければ出力は捨てられる
+                AttachConsole(AttachParentProcess);
                 InitializeWriters();
             }
         }
 
-        /// <summary>接続済みのコンソールへ書き込むライターを設定し、利用可能にする (<see cref="ConsoleLock"/> 取得中に呼ぶ)</summary>
+        /// <summary>標準出力・標準エラーへ書き込むライターを設定し、利用可能にする (<see cref="ConsoleLock"/> 取得中に呼ぶ)</summary>
         private static void InitializeWriters()
         {
             try
@@ -138,10 +136,5 @@ namespace PdfConverter.Infrastructure
         /// <returns>接続できた場合は <c>true</c></returns>
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool AttachConsole(int dwProcessId);
-
-        /// <summary>このプロセス用の新しいコンソールを割り当てる</summary>
-        /// <returns>割り当てられた場合は <c>true</c></returns>
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool AllocConsole();
     }
 }
